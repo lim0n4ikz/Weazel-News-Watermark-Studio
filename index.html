@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>Weazel News Watermark Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <a class="brand" href="#" aria-label="Weazel News Watermark Studio">
+            <span class="brand-mark">W</span>
+            <span><strong>Weazel News Watermark</strong><small>STUDIO</small></span>
+          </a>
+          <div class="eyebrow">IMAGE WORKSPACE</div><h1>Водяной знак</h1>
+        </div>
+        <div class="top-actions">
+          <span class="privacy"><span class="status-dot"></span> Обработка в браузере</span>
+          <button class="btn btn-primary" id="downloadAll" disabled>↓ Скачать всё <span id="downloadCount"></span></button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <section class="preview-panel panel">
+          <div class="panel-heading">
+            <div><h2>Предпросмотр</h2><p>Загрузите изображение, чтобы начать работу</p></div>
+            <div class="image-count" id="imageCount">0 файлов</div>
+          </div>
+
+          <label class="dropzone" id="dropzone" for="imageInput">
+            <input id="imageInput" type="file" accept="image/*" multiple hidden>
+            <div class="upload-icon">↑</div>
+            <strong>Перетащите фотографии сюда</strong>
+            <span>или <u>выберите файлы</u> на компьютере</span>
+            <small>JPG, PNG, WEBP · Можно выбрать несколько файлов</small>
+          </label>
+
+          <div class="preview-wrap hidden" id="previewWrap">
+            <div class="preview-toolbar">
+              <div class="preview-file"><span class="file-icon">▧</span><span id="currentName">image.jpg</span></div>
+              <div class="preview-tools">
+                <button class="icon-btn" id="prevImage" title="Предыдущее">‹</button>
+                <span id="imagePosition">1 / 1</span>
+                <button class="icon-btn" id="nextImage" title="Следующее">›</button>
+                <button class="icon-btn danger" id="removeCurrent" title="Удалить фотографию">×</button>
+              </div>
+            </div>
+            <div class="canvas-stage" id="canvasStage">
+              <canvas id="previewCanvas"></canvas>
+              <div class="canvas-hint">Предпросмотр водяного знака</div>
+            </div>
+            <div class="thumb-strip" id="thumbStrip"></div>
+          </div>
+
+          <div class="empty-tip"><span>✦</span> Добавьте фотографии, чтобы увидеть водяной знак.</div>
+        </section>
+
+        <aside class="settings-column">
+          <section class="panel settings-panel">
+            <div class="panel-heading compact"><div><h2>Настройки watermark</h2><p>Настройте внешний вид</p></div><span class="gear">⚙</span></div>
+
+            <div class="section-title"><span class="number">01</span> ПОДПИСЬ</div>
+            <label class="field-label" for="watermarkTitle">Название</label>
+            <input class="text-input" id="watermarkTitle" type="text" placeholder="Введите название">
+            <div class="field-spacer"></div>
+            <label class="field-label" for="watermarkAuthors">Авторы (через запятую)</label>
+            <input class="text-input" id="watermarkAuthors" type="text" placeholder="Имя Фамилия, Имя Фамилия">
+            <div class="field-spacer"></div>
+            <label class="field-label" for="fontFamily">Шрифт</label>
+            <select id="fontFamily" class="select-input">
+              <option value="Arial">Arial</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Tahoma">Tahoma</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Georgia">Georgia</option>
+            </select>
+            <div class="field-spacer"></div>
+            <label class="field-label" for="fontSize">Размер текста <b id="fontSizeValue">6.5%</b></label>
+            <input id="fontSize" type="range" min="2" max="10" step="0.5" value="6.5">
+            <div class="field-spacer"></div>
+            <label class="field-label" for="textColor">Цвет текста</label>
+            <div class="color-control"><input type="color" id="textColor" value="#ffffff"><span id="textColorValue">#FFFFFF</span></div>
+          </section>
+
+          <section class="panel export-panel">
+            <div class="section-title"><span class="number">02</span> ЭКСПОРТ</div>
+            <div class="two-fields">
+              <div><label class="field-label" for="format">Формат</label><select class="select-input" id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WEBP</option></select></div>
+              <div><label class="field-label" for="quality">Качество JPG <b id="qualityValue">92%</b></label><input id="quality" type="range" min="50" max="100" value="92"></div>
+            </div>
+            <button class="btn btn-primary export-button" id="downloadCurrent" disabled>↓ Скачать текущую фотографию</button>
+            <button class="btn btn-secondary export-button" id="downloadAllBottom" disabled>Скачать все фотографии <span id="bottomCount"></span></button>
+            <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
+          </section>
+        </aside>
+      </section>
+      <footer>© 2026 Weazel News Watermark Studio <span>Создано для быстрой обработки изображений</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
