@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null };
+const SETTINGS_STORAGE_KEY='weazel-watermark-settings';
 const canvas = $('previewCanvas');
 const ctx = canvas.getContext('2d');
 const watermarkImage = new Image();
@@ -64,8 +65,35 @@ function settings() {
     authors:$('watermarkAuthors').value.split(',').map(author=>author.trim()).filter(Boolean),
     fontFamily:$('fontFamily').value,
     fontSize:+$('fontSize').value,
-    textColor:$('textColor').value
+    textColor:$('textColor').value,
+    showLogo:$('showLogo').checked
   };
+}
+function saveSettings(){
+  const values={
+    title:$('watermarkTitle').value,
+    authors:$('watermarkAuthors').value,
+    fontFamily:$('fontFamily').value,
+    fontSize:$('fontSize').value,
+    textColor:$('textColor').value,
+    showLogo:$('showLogo').checked,
+    format:$('format').value
+  };
+  try{localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(values))}
+  catch(error){showToast('Не удалось сохранить настройки в браузере')}
+}
+function restoreSettings(){
+  let values;
+  try{values=JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)||'null')}
+  catch(error){values=null}
+  if(!values)return;
+  if(typeof values.title==='string')$('watermarkTitle').value=values.title;
+  if(typeof values.authors==='string')$('watermarkAuthors').value=values.authors;
+  if(typeof values.fontFamily==='string')$('fontFamily').value=values.fontFamily;
+  if(typeof values.fontSize==='string')$('fontSize').value=values.fontSize;
+  if(typeof values.textColor==='string')$('textColor').value=values.textColor;
+  if(typeof values.showLogo==='boolean')$('showLogo').checked=values.showLogo;
+  if(typeof values.format==='string')$('format').value=values.format;
 }
 function wrapAuthors(targetCtx, authors, maxWidth) {
   const lines=[];
@@ -88,10 +116,13 @@ function wrapAuthors(targetCtx, authors, maxWidth) {
   return lines;
 }
 function drawWatermark(targetCtx, w, h, s) {
-  if (!state.watermark) return;
   const padX=Math.max(8,w*.04), padY=Math.max(8,h*.04);
-  const ratio=state.watermark.naturalWidth/state.watermark.naturalHeight;
-  const logoW=Math.min(w*.15,h*.30*ratio), logoH=logoW/ratio;
+  let logoW=0,logoH=0;
+  if(state.watermark) {
+    const ratio=state.watermark.naturalWidth/state.watermark.naturalHeight;
+    logoW=Math.min(w*.15,h*.30*ratio);
+    logoH=logoW/ratio;
+  }
   const nickGap=Math.max(4,h*.006);
   const baseFont=Math.max(12,Math.min(w,h)*s.fontSize/100);
   const maxTitleWidth=Math.max(0,w/2-padX);
@@ -133,7 +164,7 @@ function drawWatermark(targetCtx, w, h, s) {
   const titleBottom=h-padY-baseFont/2;
   targetCtx.shadowColor='rgba(0,0,0,.6)';
   targetCtx.shadowBlur=Math.max(2,Math.min(w,h)*.008);
-  targetCtx.drawImage(state.watermark,logoX,logoY,logoW,logoH);
+  if(s.showLogo&&state.watermark) targetCtx.drawImage(state.watermark,logoX,logoY,logoW,logoH);
   targetCtx.fillStyle=s.textColor;
   targetCtx.textBaseline='middle';
   if(titleLines.length) {
@@ -183,12 +214,11 @@ function updateUI() {
 }
 function plural(n){return n===1?'файл':(n>=2&&n<=4?'файла':'файлов')}
 function updateLabels(){
-  $('qualityValue').textContent=$('quality').value+'%';
   $('fontSizeValue').textContent=$('fontSize').value+'%';
   $('textColorValue').textContent=$('textColor').value.toUpperCase();
 }
-function refresh(){updateLabels();if(state.images.length)renderPreview()}
-document.querySelectorAll('input[type="text"],input[type="range"],input[type="color"],select').forEach(el=>el.addEventListener('input',refresh));
+function refresh(){updateLabels();saveSettings();if(state.images.length)renderPreview()}
+document.querySelectorAll('input[type="text"],input[type="range"],input[type="color"],input[type="checkbox"],select').forEach(el=>el.addEventListener('input',refresh));
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 const dz=$('dropzone');
 ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover')}));
@@ -208,13 +238,13 @@ function timestamp(){
   return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}-${String(date.getMilliseconds()).padStart(3,'0')}`;
 }
 function outputName(item,ext){return `${safeName(item.name)}_${timestamp()}_watermark.${ext}`}
-function canvasBlob(c,type,quality){return new Promise(resolve=>c.toBlob(resolve,type,quality))}
+function canvasBlob(c,type){return new Promise(resolve=>c.toBlob(resolve,type))}
 async function makeBlob(item){
-  if(!state.watermark)throw new Error('Водяной знак ещё не загружен');
+  if($('showLogo').checked&&!state.watermark)throw new Error('Водяной знак ещё не загружен');
   const c=document.createElement('canvas'),cctx=c.getContext('2d');
   renderTo(cctx,item.img,settings());
-  let type=$('format').value,quality=+$('quality').value/100;
-  const blob=await canvasBlob(c,type,quality);
+  let type=$('format').value;
+  const blob=await canvasBlob(c,type);
   if(!blob)throw new Error('Не удалось создать файл');
   return {blob,ext:type==='image/jpeg'?'jpg':type==='image/png'?'png':'webp'};
 }
@@ -239,4 +269,5 @@ async function downloadAll(){
 $('downloadCurrent').addEventListener('click',downloadOne);
 $('downloadAll').addEventListener('click',downloadAll);
 $('downloadAllBottom').addEventListener('click',downloadAll);
+restoreSettings();
 updateLabels();

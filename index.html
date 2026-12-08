@@ -84,14 +84,16 @@
             <div class="field-spacer"></div>
             <label class="field-label" for="textColor">Цвет текста</label>
             <div class="color-control"><input type="color" id="textColor" value="#ffffff"><span id="textColorValue">#FFFFFF</span></div>
+            <label class="toggle-row" for="showLogo">
+              <span><b>Показывать логотип</b><small>Отображать логотип на фотографиях</small></span>
+              <input id="showLogo" type="checkbox" checked>
+              <i></i>
+            </label>
           </section>
 
           <section class="panel export-panel">
             <div class="section-title"><span class="number">02</span> ЭКСПОРТ</div>
-            <div class="two-fields">
-              <div><label class="field-label" for="format">Формат</label><select class="select-input" id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WEBP</option></select></div>
-              <div><label class="field-label" for="quality">Качество JPG <b id="qualityValue">100%</b></label><input id="quality" type="range" min="50" max="100" value="100"></div>
-            </div>
+            <div><label class="field-label" for="format">Формат</label><select class="select-input" id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WEBP</option></select></div>
             <button class="btn btn-primary export-button" id="downloadCurrent" disabled>↓ Скачать текущую фотографию</button>
             <button class="btn btn-secondary export-button" id="downloadAllBottom" disabled>Скачать все фотографии <span id="bottomCount"></span></button>
             <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
