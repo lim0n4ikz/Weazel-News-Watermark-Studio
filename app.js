@@ -1,6 +1,5 @@
 const $ = id => document.getElementById(id);
 const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null };
-const SETTINGS_STORAGE_KEY='weazel-watermark-settings';
 const canvas = $('previewCanvas');
 const ctx = canvas.getContext('2d');
 const watermarkImage = new Image();
@@ -68,32 +67,6 @@ function settings() {
     textColor:$('textColor').value,
     showLogo:$('showLogo').checked
   };
-}
-function saveSettings(){
-  const values={
-    title:$('watermarkTitle').value,
-    authors:$('watermarkAuthors').value,
-    fontFamily:$('fontFamily').value,
-    fontSize:$('fontSize').value,
-    textColor:$('textColor').value,
-    showLogo:$('showLogo').checked,
-    format:$('format').value
-  };
-  try{localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(values))}
-  catch(error){showToast('Не удалось сохранить настройки в браузере')}
-}
-function restoreSettings(){
-  let values;
-  try{values=JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)||'null')}
-  catch(error){values=null}
-  if(!values)return;
-  if(typeof values.title==='string')$('watermarkTitle').value=values.title;
-  if(typeof values.authors==='string')$('watermarkAuthors').value=values.authors;
-  if(typeof values.fontFamily==='string')$('fontFamily').value=values.fontFamily;
-  if(typeof values.fontSize==='string')$('fontSize').value=values.fontSize;
-  if(typeof values.textColor==='string')$('textColor').value=values.textColor;
-  if(typeof values.showLogo==='boolean')$('showLogo').checked=values.showLogo;
-  if(typeof values.format==='string')$('format').value=values.format;
 }
 function wrapAuthors(targetCtx, authors, maxWidth) {
   const lines=[];
@@ -217,7 +190,7 @@ function updateLabels(){
   $('fontSizeValue').textContent=$('fontSize').value+'%';
   $('textColorValue').textContent=$('textColor').value.toUpperCase();
 }
-function refresh(){updateLabels();saveSettings();if(state.images.length)renderPreview()}
+function refresh(){updateLabels();if(state.images.length)renderPreview()}
 document.querySelectorAll('input[type="text"],input[type="range"],input[type="color"],input[type="checkbox"],select').forEach(el=>el.addEventListener('input',refresh));
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 const dz=$('dropzone');
@@ -269,5 +242,4 @@ async function downloadAll(){
 $('downloadCurrent').addEventListener('click',downloadOne);
 $('downloadAll').addEventListener('click',downloadAll);
 $('downloadAllBottom').addEventListener('click',downloadAll);
-restoreSettings();
 updateLabels();
