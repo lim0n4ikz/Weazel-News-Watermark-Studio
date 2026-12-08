@@ -157,15 +157,18 @@ function drawWatermark(targetCtx, w, h, s) {
   }
   targetCtx.restore();
 }
-function renderTo(targetCtx, image, s) {
-  const w=image.naturalWidth||image.width, h=image.naturalHeight||image.height;
+function renderTo(targetCtx, image, s, maxWidth, maxHeight) {
+  const sourceWidth=image.naturalWidth||image.width, sourceHeight=image.naturalHeight||image.height;
+  const scale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/sourceWidth,maxHeight/sourceHeight):1;
+  const w=Math.max(1,Math.round(sourceWidth*scale)),h=Math.max(1,Math.round(sourceHeight*scale));
   targetCtx.canvas.width=w; targetCtx.canvas.height=h;
   targetCtx.clearRect(0,0,w,h); targetCtx.drawImage(image,0,0,w,h);
   drawWatermark(targetCtx,w,h,s);
 }
 function renderPreview() {
   const item=state.images[state.current]; if(!item) return;
-  renderTo(ctx,item.img,settings());
+  const stage=$('canvasStage'),pixelRatio=Math.min(window.devicePixelRatio||1,2);
+  renderTo(ctx,item.img,settings(),(stage.clientWidth-30)*pixelRatio,(stage.clientHeight-30)*pixelRatio);
   $('currentName').textContent=item.name;
   $('imagePosition').textContent=`${state.current+1} / ${state.images.length}`;
   [...$('thumbStrip').children].forEach((el,i)=>el.classList.toggle('active',i===state.current));
@@ -192,6 +195,7 @@ function updateLabels(){
 }
 function refresh(){updateLabels();if(state.images.length)renderPreview()}
 document.querySelectorAll('input[type="text"],input[type="range"],input[type="color"],input[type="checkbox"],select').forEach(el=>el.addEventListener('input',refresh));
+window.addEventListener('resize',()=>{if(state.images.length)renderPreview()});
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 const dz=$('dropzone');
 ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover')}));
