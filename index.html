@@ -60,43 +60,111 @@
         </section>
 
         <aside class="settings-column">
-          <section class="panel settings-panel">
-            <div class="panel-heading compact"><div><h2>Настройки watermark</h2><p>Настройте внешний вид</p></div><span class="gear">⚙</span></div>
-
-            <div class="section-title"><span class="number">01</span> ПОДПИСЬ</div>
-            <label class="field-label" for="watermarkTitle">Название</label>
-            <input class="text-input" id="watermarkTitle" type="text" placeholder="Введите название">
-            <div class="field-spacer"></div>
-            <label class="field-label" for="watermarkAuthors">Авторы (через запятую)</label>
-            <input class="text-input" id="watermarkAuthors" type="text" placeholder="Имя Фамилия, Имя Фамилия">
-            <div class="field-spacer"></div>
-            <label class="field-label" for="fontFamily">Шрифт</label>
-            <select id="fontFamily" class="select-input">
-              <option value="Arial">Arial</option>
-              <option value="Verdana">Verdana</option>
-              <option value="Tahoma">Tahoma</option>
-              <option value="Trebuchet MS">Trebuchet MS</option>
-              <option value="Georgia">Georgia</option>
-            </select>
-            <div class="field-spacer"></div>
-            <label class="field-label" for="fontSize">Размер текста <b id="fontSizeValue">6.5%</b></label>
-            <input id="fontSize" type="range" min="2" max="10" step="0.5" value="6.5">
-            <div class="field-spacer"></div>
-            <label class="field-label" for="textColor">Цвет текста</label>
-            <div class="color-control"><input type="color" id="textColor" value="#ffffff"><span id="textColorValue">#FFFFFF</span></div>
-            <label class="toggle-row" for="showLogo">
-              <span><b>Показывать логотип</b><small>Отображать логотип на фотографиях</small></span>
-              <input id="showLogo" type="checkbox" checked>
-              <i></i>
-            </label>
-          </section>
-
           <section class="panel export-panel">
-            <div class="section-title"><span class="number">02</span> ЭКСПОРТ</div>
+            <div class="section-title"><span class="number">01</span> ЭКСПОРТ</div>
             <div><label class="field-label" for="format">Формат</label><select class="select-input" id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WEBP</option></select></div>
             <button class="btn btn-primary export-button" id="downloadCurrent" disabled>↓ Скачать текущую фотографию</button>
             <button class="btn btn-secondary export-button" id="downloadAllBottom" disabled>Скачать все фотографии <span id="bottomCount"></span></button>
             <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
+          </section>
+
+          <section class="panel settings-panel">
+            <div class="panel-heading compact"><div><h2>Настройки watermark</h2><p>Настройте внешний вид</p></div><span class="gear">⚙</span></div>
+
+            <div class="section-title"><span class="number">02</span> ПОДПИСЬ</div>
+            <div class="target-editor" id="titleEditor">
+              <label class="field-label" for="watermarkTitle">Название</label>
+              <input class="text-input" id="watermarkTitle" type="text" placeholder="Введите название">
+            </div>
+            <div class="target-editor" id="authorsEditor">
+              <label class="field-label" for="watermarkAuthors">Авторы (через запятую)</label>
+              <input class="text-input" id="watermarkAuthors" type="text" placeholder="Имя Фамилия, Имя Фамилия">
+            </div>
+            <label class="field-label" for="positionTarget">Что редактировать</label>
+            <select id="positionTarget" class="select-input">
+              <option value="titlePosition">Название</option>
+              <option value="authorsPosition">Авторы</option>
+              <option value="logoPosition" selected>Водяной знак</option>
+            </select>
+            <div class="target-editor" id="logoEditor" hidden>
+              <label class="toggle-row" for="showLogo">
+                <span><b>Показывать логотип</b><small>Отображать логотип на фотографиях</small></span>
+                <input id="showLogo" type="checkbox" checked>
+                <i></i>
+              </label>
+              <div class="field-spacer"></div>
+              <label class="field-label" for="watermarkLogo">Вариант логотипа</label>
+              <select id="watermarkLogo" class="select-input">
+                <option value="Public-Watermarks/WeazelNewsWatermarkmain.png">Основной</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-1-light.png">Горизонтальный — светлый</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-1-dark.png">Горизонтальный — тёмный</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-2-light.png">Круглый — светлый</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-2-dark.png">Круглый — тёмный</option>
+                <option value="Public-Watermarks/file_00000000047482a7ad6571998567f04a.png">Текстовый — светлый</option>
+                <option value="Public-Watermarks/image0.png">Текстовый — тёмный</option>
+              </select>
+              <div class="field-spacer"></div>
+              <label class="logo-upload" for="watermarkUpload">
+                <span class="logo-symbol" aria-hidden="true">↑</span>
+                <span><b>Загрузить свой логотип</b><small id="watermarkUploadName">Сохранится только до перезагрузки</small></span>
+                <span class="upload-arrow" aria-hidden="true">↑</span>
+                <input id="watermarkUpload" type="file" accept="image/*" hidden>
+              </label>
+            </div>
+            <details class="advanced-settings">
+              <summary aria-label="Показать дополнительные настройки" aria-expanded="false"><span aria-hidden="true"></span></summary>
+              <div class="advanced-settings-content">
+                <div class="target-editor" id="textAdvancedSettings" hidden>
+                  <div id="textStyleEditor" hidden>
+                    <label class="field-label" for="fontFamily">Шрифт</label>
+                    <select id="fontFamily" class="select-input">
+                      <option value="Arial">Arial</option>
+                      <option value="Verdana">Verdana</option>
+                      <option value="Tahoma">Tahoma</option>
+                      <option value="Trebuchet MS">Trebuchet MS</option>
+                      <option value="Georgia">Georgia</option>
+                    </select>
+                    <div class="field-spacer"></div>
+                    <label class="field-label" for="fontSize">Размер текста <b id="fontSizeValue">6.5%</b></label>
+                    <input id="fontSize" type="range" min="2" max="20" step="0.5" value="6.5">
+                    <div class="field-spacer"></div>
+                    <label class="field-label" for="textColor">Цвет текста</label>
+                    <div class="color-control"><input type="color" id="textColor" value="#ffffff"><span id="textColorValue">#FFFFFF</span></div>
+                  </div>
+                </div>
+                <div class="target-editor" id="logoAdvancedSettings" hidden>
+                  <div id="logoColorEditor" hidden>
+                    <label class="field-label" for="logoColor">Цвет логотипа</label>
+                    <div class="color-control"><input type="color" id="logoColor" value="#ffffff"><span id="logoColorValue">#FFFFFF</span></div>
+                    <div class="field-spacer"></div>
+                  </div>
+                  <label class="field-label" for="logoScale">Размер логотипа <b id="logoScaleValue">100%</b></label>
+                  <input id="logoScale" type="range" min="50" max="200" step="5" value="100">
+                </div>
+                <div class="section-gap">
+                  <div class="section-title"><span class="number">РАСПОЛОЖЕНИЕ</span></div>
+                  <div class="position-setting">
+                    <label class="field-label">Положение</label>
+                    <div class="position-grid" id="positionGrid">
+                      <button type="button" data-position="top-left" title="Сверху слева">↖</button>
+                      <button type="button" data-position="top-center" title="Сверху по центру">↑</button>
+                      <button type="button" data-position="top-right" title="Сверху справа">↗</button>
+                      <button type="button" data-position="middle-left" title="По центру слева">←</button>
+                      <button type="button" data-position="middle-center" title="В центре">•</button>
+                      <button type="button" data-position="middle-right" title="По центру справа">→</button>
+                      <button type="button" data-position="bottom-left" title="Снизу слева">↙</button>
+                      <button type="button" data-position="bottom-center" title="Снизу по центру">↓</button>
+                      <button type="button" data-position="bottom-right" title="Снизу справа">↘</button>
+                    </div>
+                  </div>
+                  <label class="toggle-row" for="precisePosition">
+                    <span><b>Точное перемещение</b><small>Короткий клик — шаг; удержание — плавное движение</small></span>
+                    <input id="precisePosition" type="checkbox">
+                    <i></i>
+                  </label>
+                </div>
+              </div>
+            </details>
           </section>
         </aside>
       </section>
