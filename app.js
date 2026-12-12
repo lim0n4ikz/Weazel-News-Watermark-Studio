@@ -10,7 +10,13 @@ const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, 
   finePositions: { titlePosition: null, authorsPosition: null, logoPosition: null },
   watermarkRequest: 0, customWatermarkUrl: null, watermarkTintCache: null,
   positionHoldFrame: null, positionHoldButton: null, positionHoldPointerId: null,
-  positionHoldTarget: null, positionHoldLastTime: 0, suppressPositionClickUntil: 0 };
+  positionHoldTarget: null, positionHoldLastTime: 0, suppressPositionClickUntil: 0,
+  photoAdjustments: {
+    exposure:0, contrast:0, highlights:0, shadows:0, temperature:0, tint:0,
+    saturation:0, vibrance:0, vignette:0, sharpness:0, grayscale:false
+  },
+  photoQuality: {strength:0, scale:1},
+  previewFrame: null};
 const canvas = $('previewCanvas');
 const ctx = canvas.getContext('2d');
 function visibleImageCenterX(image) {
@@ -57,7 +63,7 @@ function getTintedWatermark(color) {
 function loadWatermark(path) {
   const request=++state.watermarkRequest,image=new Image();
   state.watermark=null;
-  if(state.images.length) renderPreview();
+  if(state.images.length)schedulePreview();
   image.onload=()=>{
     if(request!==state.watermarkRequest)return;
     try {
@@ -67,7 +73,7 @@ function loadWatermark(path) {
       return;
     }
     state.watermark=image;
-    if(state.images.length) renderPreview();
+    if(state.images.length)schedulePreview();
   };
   image.onerror=()=>{
     if(request!==state.watermarkRequest)return;
@@ -164,7 +170,8 @@ function settings() {
     authorsPosition:state.authorsPosition,
     logoPosition:state.logoPosition,
     precisePositionEnabled:state.precisePositionEnabled,
-    finePositions:state.finePositions
+    finePositions:state.finePositions,
+    qualityScale:state.photoQuality.scale
   };
 }
 function positionParts(position) {
@@ -339,21 +346,163 @@ function drawWatermark(targetCtx, w, h, s) {
   }
   targetCtx.restore();
 }
-function renderTo(targetCtx, image, s, maxWidth, maxHeight) {
+function enhancePhotoQuality(targetCtx) {
+  const canvas=targetCtx.canvas;
+  const {strength}=state.photoQuality;
+  if(!strength)return;
+  const imageData=targetCtx.getImageData(0,0,canvas.width,canvas.height);
+  const source=new Uint8ClampedArray(imageData.data);
+  const data=imageData.data;
+  const width=canvas.width,height=canvas.height;
+  const denoise=Math.min(.28,0.12+strength/100*.16);
+  const sharpen=.22+strength/100*.75;
+
+  for(let y=0;y<height;y++) {
+    for(let x=0;x<width;x++) {
+      const i=(y*width+x)*4;
+      for(let channel=0;channel<3;channel++) {
+        let neighborSum=source[i+channel]*4;
+        let neighborCount=4;
+        if(y>0){neighborSum+=source[i-width*4+channel];neighborCount++}
+        if(y<height-1){neighborSum+=source[i+width*4+channel];neighborCount++}
+        if(x>0){neighborSum+=source[i-4+channel];neighborCount++}
+        if(x<width-1){neighborSum+=source[i+4+channel];neighborCount++}
+        const neighborAverage=neighborSum/neighborCount;
+        const denoised=source[i+channel]*(1-denoise)+neighborAverage*denoise;
+        data[i+channel]=clamp(denoised,0,255);
+      }
+    }
+  }
+
+  const denoisedCopy=new Uint8ClampedArray(data);
+  for(let y=1;y<height-1;y++) {
+    for(let x=1;x<width-1;x++) {
+      const i=(y*width+x)*4;
+      for(let channel=0;channel<3;channel++) {
+        const center=denoisedCopy[i+channel];
+        const neighborAverage=(denoisedCopy[i-4+channel]+denoisedCopy[i+4+channel]+denoisedCopy[i-width*4+channel]+denoisedCopy[i+width*4+channel])/4;
+        data[i+channel]=clamp(center+(center-neighborAverage)*sharpen,0,255);
+      }
+    }
+  }
+  targetCtx.putImageData(imageData,0,0);
+}
+function applyPhotoAdjustments(targetCtx) {
+  const a=state.photoAdjustments;
+  if(!a.exposure&&!a.contrast&&!a.highlights&&!a.shadows&&!a.temperature&&!a.tint&&!a.saturation&&!a.vibrance&&!a.vignette&&!a.sharpness&&!a.grayscale)return;
+  const canvas=targetCtx.canvas;
+  const imageData=targetCtx.getImageData(0,0,canvas.width,canvas.height);
+  const data=imageData.data;
+  const exposure=Math.pow(2,a.exposure/100);
+  const contrastAmount=a.contrast/100;
+  const contrast=contrastAmount>=0
+    ?1+contrastAmount*.45
+    :1+contrastAmount*.55;
+  const saturation=1+a.saturation/100;
+  const vibrance=a.vibrance/100;
+  const temperature=a.temperature/100;
+  const tint=a.tint/100;
+  const highlights=a.highlights/100;
+  const shadows=a.shadows/100;
+  const vignette=a.vignette/100;
+  const cx=(canvas.width-1)/2,cy=(canvas.height-1)/2;
+  const maxDistance=Math.sqrt(cx*cx+cy*cy)||1;
+
+  for(let i=0;i<data.length;i+=4) {
+    let r=data[i]*exposure,g=data[i+1]*exposure,b=data[i+2]*exposure;
+    const sourceLuminance=0.2126*r+0.7152*g+0.0722*b;
+    const adjustedLuminance=128+(sourceLuminance-128)*contrast;
+    const lumaScale=sourceLuminance>1
+      ?clamp(adjustedLuminance/sourceLuminance,.35,2.5)
+      :1;
+    r*=lumaScale;
+    g*=lumaScale;
+    b*=lumaScale;
+
+    r+=temperature*32;
+    b-=temperature*32;
+    g+=tint*18;
+
+    let luminance=0.2126*r+0.7152*g+0.0722*b;
+    const highlightWeight=clamp((luminance-95)/120,0,1);
+    const shadowWeight=1-clamp(luminance/150,0,1);
+    const tonalAmount=shadows*shadowWeight*52+highlights*highlightWeight*52;
+    const tonedLuminance=clamp(luminance+tonalAmount,0,255);
+    const toneScale=luminance>1
+      ?clamp(tonedLuminance/luminance,.35,2)
+      :1;
+    r*=toneScale;
+    g*=toneScale;
+    b*=toneScale;
+
+    if(a.grayscale) {
+      const gray=0.2126*r+0.7152*g+0.0722*b;
+      r=g=b=gray;
+    } else {
+      luminance=0.2126*r+0.7152*g+0.0722*b;
+      const max=Math.max(r,g,b),min=Math.min(r,g,b);
+      const saturationMask=(max-min)/(max||1);
+      const vibranceFactor=vibrance*(1-saturationMask);
+      r=luminance+(r-luminance)*(saturation+vibranceFactor);
+      g=luminance+(g-luminance)*(saturation+vibranceFactor);
+      b=luminance+(b-luminance)*(saturation+vibranceFactor);
+    }
+
+    if(vignette) {
+      const px=(i/4)%canvas.width,py=Math.floor((i/4)/canvas.width);
+      const distance=Math.sqrt((px-cx)*(px-cx)+(py-cy)*(py-cy))/maxDistance;
+      const falloff=Math.pow(Math.max(0,distance-.55)/.45,2)*vignette*.75;
+      r*=1-falloff;g*=1-falloff;b*=1-falloff;
+    }
+    data[i]=clamp(r,0,255);
+    data[i+1]=clamp(g,0,255);
+    data[i+2]=clamp(b,0,255);
+  }
+
+  if(a.sharpness) {
+    const copy=new Uint8ClampedArray(data);
+    const amount=a.sharpness/100*1.15;
+    for(let y=1;y<canvas.height-1;y++) {
+      for(let x=1;x<canvas.width-1;x++) {
+        const i=(y*canvas.width+x)*4;
+        for(let c=0;c<3;c++) {
+          const average=(copy[i-4+c]+copy[i+4+c]+copy[i-canvas.width*4+c]+copy[i+canvas.width*4+c])/4;
+          data[i+c]=clamp(copy[i+c]+(copy[i+c]-average)*amount,0,255);
+        }
+      }
+    }
+  }
+  targetCtx.putImageData(imageData,0,0);
+}
+function renderTo(targetCtx, image, s, maxWidth, maxHeight, exportScale=1) {
   const sourceWidth=image.naturalWidth||image.width, sourceHeight=image.naturalHeight||image.height;
-  const scale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/sourceWidth,maxHeight/sourceHeight):1;
+  const previewScale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/sourceWidth,maxHeight/sourceHeight):1;
+  const scale=exportScale>1?exportScale:previewScale;
   const w=Math.max(1,Math.round(sourceWidth*scale)),h=Math.max(1,Math.round(sourceHeight*scale));
   targetCtx.canvas.width=w; targetCtx.canvas.height=h;
   targetCtx.clearRect(0,0,w,h); targetCtx.drawImage(image,0,0,w,h);
+  if(state.photoQuality.strength)enhancePhotoQuality(targetCtx);
+  applyPhotoAdjustments(targetCtx);
   drawWatermark(targetCtx,w,h,s);
 }
 function renderPreview() {
   const item=state.images[state.current]; if(!item) return;
-  const stage=$('canvasStage'),pixelRatio=Math.min(window.devicePixelRatio||1,2);
-  renderTo(ctx,item.img,settings(),(stage.clientWidth-30)*pixelRatio,(stage.clientHeight-30)*pixelRatio);
+  const stage=$('canvasStage'),pixelRatio=Math.min(window.devicePixelRatio||1,1.25);
+  const maxPreviewWidth=900,maxPreviewHeight=600;
+  const width=Math.min((stage.clientWidth-30)*pixelRatio,maxPreviewWidth);
+  const height=Math.min((stage.clientHeight-30)*pixelRatio,maxPreviewHeight);
+  renderTo(ctx,item.img,settings(),width,height);
   $('currentName').textContent=item.name;
   $('imagePosition').textContent=`${state.current+1} / ${state.images.length}`;
   [...$('thumbStrip').children].forEach((el,i)=>el.classList.toggle('active',i===state.current));
+}
+function schedulePreview() {
+  if(!state.images.length)return;
+  if(state.previewFrame)return;
+  state.previewFrame=requestAnimationFrame(()=>{
+    state.previewFrame=null;
+    renderPreview();
+  });
 }
 function updateUI() {
   const has=state.images.length>0;
@@ -366,9 +515,9 @@ function updateUI() {
   state.images.forEach((item,i)=>{
     const b=document.createElement('button'); b.className='thumb'+(i===state.current?' active':''); b.title=item.name;
     const im=document.createElement('img'); im.src=item.url; im.alt=item.name; b.append(im);
-    b.addEventListener('click',()=>{state.current=i;renderPreview()}); $('thumbStrip').append(b);
+    b.addEventListener('click',()=>{state.current=i;schedulePreview()}); $('thumbStrip').append(b);
   });
-  if(has) renderPreview();
+  if(has)schedulePreview();
 }
 function plural(n){return n===1?'файл':(n>=2&&n<=4?'файла':'файлов')}
 function updateLabels(){
@@ -377,7 +526,7 @@ function updateLabels(){
   $('logoScaleValue').textContent=$('logoScale').value+'%';
   $('logoColorValue').textContent=$('logoColor').value.toUpperCase();
 }
-function refresh(){updateLabels();if(state.images.length)renderPreview()}
+function refresh(){updateLabels();schedulePreview()}
 document.querySelectorAll('input[type="text"],input[type="range"],input[type="color"],input[type="checkbox"],select').forEach(el=>{
   if(['fontFamily','fontSize','textColor'].includes(el.id))return;
   el.addEventListener('input',refresh);
@@ -567,7 +716,7 @@ function moveFinePosition(button,amount) {
   state.finePositions[target]=position;
   state[target]=positionFromFineCoordinates(position);
   updatePositionGrid();
-  if(state.images.length)renderPreview();
+  schedulePreview();
   return true;
 }
 function stopPositionHold() {
@@ -644,6 +793,70 @@ $('precisePosition').addEventListener('change',event=>{
   refresh();
   updatePositionGrid();
 });
+const photoRangeKeys={
+  photoExposure:'exposure',photoContrast:'contrast',photoHighlights:'highlights',
+  photoShadows:'shadows',photoTemperature:'temperature',photoTint:'tint',
+  photoSaturation:'saturation',photoVibrance:'vibrance',photoVignette:'vignette',
+  photoSharpness:'sharpness'
+};
+function updatePhotoLabels(){
+  Object.entries(photoRangeKeys).forEach(([id,key])=>{
+    const input=$(id),value=$(id+'Value');
+    if(input&&value)value.textContent=(+input.value>0?'+':'')+input.value;
+  });
+}
+function syncPhotoAdjustments(){
+  Object.entries(photoRangeKeys).forEach(([id,key])=>{
+    state.photoAdjustments[key]=+$(id).value;
+  });
+  state.photoAdjustments.grayscale=$('photoGrayscale').checked;
+  updatePhotoLabels();
+  schedulePreview();
+}
+Object.keys(photoRangeKeys).forEach(id=>{
+  $(id).addEventListener('input',()=>{
+    syncPhotoAdjustments();
+  });
+});
+$('photoGrayscale').addEventListener('change',syncPhotoAdjustments);
+function syncPhotoQuality(){
+ state.photoQuality.strength=+$('photoQualityStrength').value;
+ state.photoQuality.scale=+$('photoQualityScale').value;
+ $('photoQualityStrengthValue').textContent=`${state.photoQuality.strength}%`;
+ schedulePreview();
+}
+$('photoQualityStrength').addEventListener('input',syncPhotoQuality);
+$('photoQualityScale').addEventListener('change',syncPhotoQuality);
+
+const photoPresets={
+  original:{exposure:0,contrast:0,highlights:0,shadows:0,temperature:0,tint:0,saturation:0,vibrance:0,vignette:0,sharpness:0,grayscale:false},
+  bright:{exposure:12,contrast:8,highlights:-12,shadows:28,temperature:4,tint:0,saturation:4,vibrance:8,vignette:4,sharpness:12,grayscale:false},
+  vivid:{exposure:4,contrast:18,highlights:-6,shadows:10,temperature:2,tint:-2,saturation:22,vibrance:28,vignette:10,sharpness:18,grayscale:false},
+  warm:{exposure:6,contrast:8,highlights:-8,shadows:14,temperature:22,tint:5,saturation:10,vibrance:12,vignette:8,sharpness:8,grayscale:false},
+  mono:{exposure:5,contrast:24,highlights:-8,shadows:16,temperature:0,tint:0,saturation:-100,vibrance:0,vignette:18,sharpness:14,grayscale:true}
+};
+function applyPhotoPreset(presetName){
+  const preset=photoPresets[presetName];if(!preset)return;
+  Object.entries(photoRangeKeys).forEach(([id,key])=>{
+    $(id).value=preset[key];
+  });
+  $('photoGrayscale').checked=preset.grayscale;
+  syncPhotoAdjustments();
+  document.querySelectorAll('#photoPresets button').forEach(button=>{
+    button.classList.toggle('active',button.dataset.preset===presetName);
+  });
+}
+$('photoPresets').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-preset]');
+  if(button)applyPhotoPreset(button.dataset.preset);
+});
+$('photoReset').addEventListener('click',()=>{
+  applyPhotoPreset('original');
+  $('photoQualityStrength').value=0;
+  $('photoQualityScale').value=1;
+  syncPhotoQuality();
+});
+updatePhotoLabels();
 const advancedSettings=document.querySelector('.advanced-settings');
 const advancedSummary=advancedSettings.querySelector('summary');
 const advancedContent=document.querySelector('.advanced-settings-content');
@@ -693,7 +906,7 @@ advancedSummary.addEventListener('click',event=>{
     advancedContent.style.opacity='';
   };
 });
-window.addEventListener('resize',()=>{if(state.images.length)renderPreview()});
+window.addEventListener('resize',()=>schedulePreview());
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 const dz=$('dropzone');
 ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover')}));
@@ -701,8 +914,8 @@ const dz=$('dropzone');
 dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{if(!e.target.closest('#dropzone')){e.preventDefault();if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)}});
-$('prevImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current-1+state.images.length)%state.images.length;renderPreview()}});
-$('nextImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current+1)%state.images.length;renderPreview()}});
+$('prevImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current-1+state.images.length)%state.images.length;schedulePreview()}});
+$('nextImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current+1)%state.images.length;schedulePreview()}});
 $('removeCurrent').addEventListener('click',()=>{
   const item=state.images.splice(state.current,1)[0];if(item)URL.revokeObjectURL(item.url);
   state.current=Math.max(0,Math.min(state.current,state.images.length-1));updateUI();
@@ -717,7 +930,8 @@ function canvasBlob(c,type){return new Promise(resolve=>c.toBlob(resolve,type))}
 async function makeBlob(item){
   if($('showLogo').checked&&!state.watermark)throw new Error('Водяной знак ещё не загружен');
   const c=document.createElement('canvas'),cctx=c.getContext('2d');
-  renderTo(cctx,item.img,settings());
+  const s=settings();
+  renderTo(cctx,item.img,s,0,0,s.qualityScale);
   let type=$('format').value;
   const blob=await canvasBlob(c,type);
   if(!blob)throw new Error('Не удалось создать файл');
@@ -761,3 +975,4 @@ updateTargetEditor();
 updateLogoColorEditor();
 updatePositionGrid();
 updateLabels();
+syncPhotoQuality();

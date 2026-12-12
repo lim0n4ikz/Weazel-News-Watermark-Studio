@@ -100,8 +100,8 @@
                 <option value="Public-Watermarks/WeazelNewsWatermark-1-dark.png">Горизонтальный — тёмный</option>
                 <option value="Public-Watermarks/WeazelNewsWatermark-2-light.png">Круглый — светлый</option>
                 <option value="Public-Watermarks/WeazelNewsWatermark-2-dark.png">Круглый — тёмный</option>
-                <option value="Public-Watermarks/file_00000000047482a7ad6571998567f04a.png">Текстовый — светлый</option>
-                <option value="Public-Watermarks/image0.png">Текстовый — тёмный</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-3-light.png">Текстовый — светлый</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-3-dark.png">Текстовый — тёмный</option>
               </select>
               <div class="field-spacer"></div>
               <label class="logo-upload" for="watermarkUpload">
@@ -165,6 +165,69 @@
                 </div>
               </div>
             </details>
+          </section>
+          <section class="panel photo-editor-panel">
+            <div class="section-title"><span class="number">03</span> РЕДАКТОР ФОТО</div>
+            <div class="photo-presets" id="photoPresets">
+              <button type="button" data-preset="original">Оригинал</button>
+              <button type="button" data-preset="bright">Светлый</button>
+              <button type="button" data-preset="vivid">Яркий</button>
+              <button type="button" data-preset="warm">Тёплый</button>
+              <button type="button" data-preset="mono">Моно</button>
+            </div>
+            <details class="photo-accordion" open>
+              <summary>Свет и тон <span>⌃</span></summary>
+              <div class="photo-controls">
+                <label class="range-row" for="photoExposure"><span>Экспозиция</span><b id="photoExposureValue">0</b></label>
+                <input id="photoExposure" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoContrast"><span>Контраст</span><b id="photoContrastValue">0</b></label>
+                <input id="photoContrast" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoHighlights"><span>Света</span><b id="photoHighlightsValue">0</b></label>
+                <input id="photoHighlights" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoShadows"><span>Тени</span><b id="photoShadowsValue">0</b></label>
+                <input id="photoShadows" type="range" min="-100" max="100" value="0">
+              </div>
+            </details>
+            <details class="photo-accordion" open>
+              <summary>Цветокор <span>⌃</span></summary>
+              <div class="photo-controls">
+                <label class="range-row" for="photoTemperature"><span>Температура</span><b id="photoTemperatureValue">0</b></label>
+                <input id="photoTemperature" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoTint"><span>Оттенок</span><b id="photoTintValue">0</b></label>
+                <input id="photoTint" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoSaturation"><span>Насыщенность</span><b id="photoSaturationValue">0</b></label>
+                <input id="photoSaturation" type="range" min="-100" max="100" value="0">
+                <label class="range-row" for="photoVibrance"><span>Яркость цвета</span><b id="photoVibranceValue">0</b></label>
+                <input id="photoVibrance" type="range" min="-100" max="100" value="0">
+              </div>
+            </details>
+            <section class="photo-effects quality-enhancer">
+              <div class="photo-effects-title">Улучшение качества</div>
+              <label class="range-row" for="photoQualityStrength"><span>Сила улучшения</span><b id="photoQualityStrengthValue">0%</b></label>
+              <input id="photoQualityStrength" type="range" min="0" max="100" step="5" value="0">
+              <label class="field-label" for="photoQualityScale">Размер при сохранении</label>
+              <select id="photoQualityScale" class="select-input">
+                <option value="1" selected>Исходный размер — без увеличения</option>
+                <option value="2">Увеличить разрешение в 2×</option>
+                <option value="3">Увеличить разрешение в 3×</option>
+              </select>
+              <small class="quality-scale-note">Например, 1000×700 станет 2000×1400 при 2×. Это увеличивает файл, но не восстанавливает потерянные детали.</small>
+            </section>
+            <section class="photo-effects">
+              <div class="photo-effects-title">Эффекты</div>
+              <div class="photo-controls">
+                <label class="range-row" for="photoVignette"><span>Виньетка</span><b id="photoVignetteValue">0</b></label>
+                <input id="photoVignette" type="range" min="0" max="100" value="0">
+                <label class="range-row" for="photoSharpness"><span>Резкость</span><b id="photoSharpnessValue">0</b></label>
+                <input id="photoSharpness" type="range" min="0" max="100" value="0">
+                <label class="toggle-row photo-grayscale" for="photoGrayscale">
+                  <span><b>Чёрно-белое</b><small>Полностью убрать цвет</small></span>
+                  <input id="photoGrayscale" type="checkbox">
+                  <i></i>
+                </label>
+              </div>
+            </section>
+            <button type="button" class="btn btn-secondary photo-reset" id="photoReset">Сбросить коррекции</button>
           </section>
         </aside>
       </section>
