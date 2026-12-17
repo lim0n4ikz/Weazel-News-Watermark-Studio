@@ -155,8 +155,19 @@ function fileToImage(file) {
     img.src = url;
   });
 }
+function isImageFile(file) {
+  return file.type.startsWith('image/') || /\.(avif|bmp|gif|heic|heif|jpe?g|png|svg|tif{1,2}|webp)$/i.test(file.name);
+}
+function pastedImageFiles(clipboardData) {
+  const files = Array.from(clipboardData.files || []).filter(isImageFile);
+  if (files.length) return files;
+  return Array.from(clipboardData.items || [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter(file => file && isImageFile(file));
+}
 async function addFiles(files) {
-  const accepted = [...files].filter(f => f.type.startsWith('image/'));
+  const accepted = [...files].filter(isImageFile);
   if (!accepted.length) return showToast('Выберите файлы изображений.');
   let added = 0;
   for (const file of accepted) {
@@ -1096,6 +1107,14 @@ advancedSummary.addEventListener('click',event=>{
 });
 window.addEventListener('resize',()=>schedulePreview());
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
+document.addEventListener('paste',event=>{
+  const clipboardData=event.clipboardData;
+  if(!clipboardData)return;
+  const files=pastedImageFiles(clipboardData);
+  if(!files.length)return;
+  event.preventDefault();
+  addFiles(files);
+});
 const dz=$('dropzone');
 ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover')}));
 ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('dragover')}));
