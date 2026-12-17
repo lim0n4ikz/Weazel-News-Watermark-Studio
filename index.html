@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090d18">
   <title>Weazel News Watermark Studio</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <div class="app-shell">
@@ -20,7 +20,17 @@
         </div>
         <div class="top-actions">
           <span class="privacy"><span class="status-dot"></span> Обработка в браузере</span>
-          <button class="btn btn-primary" id="downloadAll" disabled>↓ Скачать всё <span id="downloadCount"></span></button>
+          <div class="download-stat" role="status" aria-label="Общее количество экспортированных фотографий">
+            <span class="download-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span class="download-stat-copy">
+              <small>ВСЕГО СКАЧАИВАНИЙ</small>
+              <strong id="downloadTotal">Подключение…</strong>
+            </span>
+          </div>
         </div>
       </header>
 
@@ -130,6 +140,31 @@
                     <div class="field-spacer"></div>
                     <label class="field-label" for="textColor">Цвет текста</label>
                     <div class="color-control"><input type="color" id="textColor" value="#ffffff"><span id="textColorValue">#FFFFFF</span></div>
+                    <div class="field-spacer"></div>
+                    <label class="toggle-row text-effect-toggle" for="textOutlineEnabled">
+                      <span><b>Обводка текста</b><small>Контур вокруг букв</small></span>
+                      <input id="textOutlineEnabled" type="checkbox">
+                      <i></i>
+                    </label>
+                    <div id="textOutlineEditor" class="text-effect-editor" hidden>
+                      <label class="field-label" for="textOutlineColor">Цвет обводки</label>
+                      <div class="color-control"><input type="color" id="textOutlineColor" value="#000000"><span id="textOutlineColorValue">#000000</span></div>
+                      <label class="range-row" for="textOutlineWidth"><span>Толщина обводки</span><b id="textOutlineWidthValue">2 px</b></label>
+                      <input id="textOutlineWidth" type="range" min="1" max="12" step="1" value="2">
+                    </div>
+                    <label class="toggle-row text-effect-toggle" for="textShadowEnabled">
+                      <span><b>Тень текста</b><small>Мягкое затемнение позади букв</small></span>
+                      <input id="textShadowEnabled" type="checkbox" checked>
+                      <i></i>
+                    </label>
+                    <div id="textShadowEditor" class="text-effect-editor">
+                      <label class="field-label" for="textShadowColor">Цвет тени</label>
+                      <div class="color-control"><input type="color" id="textShadowColor" value="#000000"><span id="textShadowColorValue">#000000</span></div>
+                      <label class="range-row" for="textShadowBlur"><span>Мягкость тени</span><b id="textShadowBlurValue">4 px</b></label>
+                      <input id="textShadowBlur" type="range" min="0" max="20" step="1" value="4">
+                      <label class="range-row" for="textShadowSize"><span>Размер тени</span><b id="textShadowSizeValue">100%</b></label>
+                      <input id="textShadowSize" type="range" min="50" max="300" step="10" value="100">
+                    </div>
                   </div>
                 </div>
                 <div class="target-editor" id="logoAdvancedSettings" hidden>
@@ -199,12 +234,19 @@
                 <input id="photoSaturation" type="range" min="-100" max="100" value="0">
                 <label class="range-row" for="photoVibrance"><span>Яркость цвета</span><b id="photoVibranceValue">0</b></label>
                 <input id="photoVibrance" type="range" min="-100" max="100" value="0">
+                <label class="toggle-row photo-grayscale" for="photoGrayscale">
+                  <span><b>Чёрно-белое</b><small>Полностью убрать цвет</small></span>
+                  <input id="photoGrayscale" type="checkbox">
+                  <i></i>
+                </label>
               </div>
             </details>
             <section class="photo-effects quality-enhancer">
               <div class="photo-effects-title">Улучшение качества</div>
               <label class="range-row" for="photoQualityStrength"><span>Сила улучшения</span><b id="photoQualityStrengthValue">0%</b></label>
               <input id="photoQualityStrength" type="range" min="0" max="100" step="5" value="0">
+              <label class="range-row" for="photoSharpness"><span>Резкость</span><b id="photoSharpnessValue">0</b></label>
+              <input id="photoSharpness" type="range" min="0" max="100" value="0">
               <label class="field-label" for="photoQualityScale">Размер при сохранении</label>
               <select id="photoQualityScale" class="select-input">
                 <option value="1" selected>Исходный размер — без увеличения</option>
@@ -218,13 +260,40 @@
               <div class="photo-controls">
                 <label class="range-row" for="photoVignette"><span>Виньетка</span><b id="photoVignetteValue">0</b></label>
                 <input id="photoVignette" type="range" min="0" max="100" value="0">
-                <label class="range-row" for="photoSharpness"><span>Резкость</span><b id="photoSharpnessValue">0</b></label>
-                <input id="photoSharpness" type="range" min="0" max="100" value="0">
-                <label class="toggle-row photo-grayscale" for="photoGrayscale">
-                  <span><b>Чёрно-белое</b><small>Полностью убрать цвет</small></span>
-                  <input id="photoGrayscale" type="checkbox">
-                  <i></i>
-                </label>
+                <details class="vignette-dropdown" id="vignetteDropdown">
+                  <summary>Настройки виньетки <span>⌄</span></summary>
+                  <div class="vignette-controls" id="vignetteControls">
+                    <label class="field-label">Положение виньетки</label>
+                    <div class="position-grid vignette-position-grid" id="vignettePositionGrid">
+                      <button type="button" data-vignette-position="top-left" title="Сверху слева">↖</button>
+                      <button type="button" data-vignette-position="top-center" title="Сверху по центру">↑</button>
+                      <button type="button" data-vignette-position="top-right" title="Сверху справа">↗</button>
+                      <button type="button" data-vignette-position="middle-left" title="По центру слева">←</button>
+                      <button type="button" data-vignette-position="middle-center" class="selected" title="В центре">•</button>
+                      <button type="button" data-vignette-position="middle-right" title="По центру справа">→</button>
+                      <button type="button" data-vignette-position="bottom-left" title="Снизу слева">↙</button>
+                      <button type="button" data-vignette-position="bottom-center" title="Снизу по центру">↓</button>
+                      <button type="button" data-vignette-position="bottom-right" title="Снизу справа">↘</button>
+                    </div>
+                    <label class="toggle-row vignette-smooth-row" for="vignetteSmooth">
+                      <span><b>Плавное перемещение</b><small>Короткий клик — шаг; удержание — плавно</small></span>
+                      <input id="vignetteSmooth" type="checkbox">
+                      <i></i>
+                    </label>
+                    <label class="range-row" for="vignetteRadius"><span>Радиус охвата</span><b id="vignetteRadiusValue">100%</b></label>
+                    <input id="vignetteRadius" type="range" min="10" max="150" value="100">
+                    <label class="range-row" for="vignetteSoftness"><span>Мягкость краёв</span><b id="vignetteSoftnessValue">65%</b></label>
+                    <input id="vignetteSoftness" type="range" min="0" max="100" value="65">
+                    <label class="field-label" for="vignetteShape">Форма пятна</label>
+                    <select id="vignetteShape" class="select-input">
+                      <option value="ellipse" selected>Эллипс</option>
+                      <option value="circle">Круг</option>
+                      <option value="rect">Прямоугольник</option>
+                      <option value="horizontal-band">Горизонтальная полоса</option>
+                      <option value="vertical-band">Вертикальная полоса</option>
+                    </select>
+                  </div>
+                </details>
               </div>
             </section>
             <button type="button" class="btn btn-secondary photo-reset" id="photoReset">Сбросить коррекции</button>
@@ -235,6 +304,7 @@
     </main>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=4"></script>
+  <script type="module" src="firebase-counter.js?v=1"></script>
 </body>
 </html>
