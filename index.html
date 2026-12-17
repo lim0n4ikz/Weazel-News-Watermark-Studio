@@ -25,7 +25,7 @@
   <link rel="shortcut icon" href="service-files/favicon.ico?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="service-files/favicon-180.png?v=2">
   <meta name="apple-mobile-web-app-title" content="Watermark Studio">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="app-shell">
@@ -40,7 +40,7 @@
         </div>
         <div class="top-actions">
           <span class="privacy"><span class="status-dot"></span> Обработка в браузере</span>
-          <div class="download-stat" role="status" aria-label="Общее количество экспортированных фотографий">
+          <button type="button" class="download-stat" id="downloadStatsButton" aria-haspopup="dialog" aria-controls="downloadStatsDialog">
             <span class="download-stat-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -48,9 +48,9 @@
             </span>
             <span class="download-stat-copy">
               <small>ВСЕГО СКАЧАИВАНИЙ</small>
-              <strong id="downloadTotal">Подключение…</strong>
+              <strong id="downloadTotal" aria-live="polite">Подключение…</strong>
             </span>
-          </div>
+          </button>
         </div>
       </header>
 
@@ -323,8 +323,24 @@
       <footer>© 2026 Weazel News Watermark Studio <span>Создано для быстрой обработки изображений</span></footer>
     </main>
   </div>
+  <dialog class="stats-dialog" id="downloadStatsDialog" aria-labelledby="downloadStatsTitle">
+    <div class="stats-dialog-header">
+      <div>
+        <h2 id="downloadStatsTitle">Статистика скачиваний</h2>
+        <p>Количество скачиваний по дням. История ведётся с момента включения статистики; показаны последние 500 скачиваний.</p>
+      </div>
+      <button type="button" class="stats-dialog-close" id="closeDownloadStats" aria-label="Закрыть статистику">×</button>
+    </div>
+    <p class="stats-status" id="downloadStatsStatus" role="status">Загрузка статистики…</p>
+    <div class="stats-table-wrap" id="downloadStatsTableWrap" hidden>
+      <table class="stats-table">
+        <thead><tr><th scope="col">Дата</th><th scope="col">Скачиваний</th></tr></thead>
+        <tbody id="downloadStatsRows"></tbody>
+      </table>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="app.js?v=4"></script>
-  <script type="module" src="firebase-counter.js?v=1"></script>
+  <script type="module" src="firebase-counter.js?v=2"></script>
 </body>
 </html>
