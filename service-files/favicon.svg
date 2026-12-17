@@ -1,10 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="64" height="64"
+     viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#53a4ff"/>
-      <stop offset="1" stop-color="#2464ed"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#35B8FF"/>
+      <stop offset="50%" stop-color="#0865F5"/>
+      <stop offset="100%" stop-color="#0034B8"/>
     </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity=".18"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="3" y="3" width="58" height="58" rx="13"/>
+    </clipPath>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
-  <path d="M13 16h9l5.2 21.1L33 16h7l5.8 21.1L51 16h8l-8.8 34h-9.3L34.2 31 27.8 50h-9.3L10 16h3Z" fill="#fff"/>
+  <g clip-path="url(#clip)">
+    <rect x="3" y="3" width="58" height="58" rx="13" fill="url(#bg)"/>
+    <path d="M3 42 L42 3 H61 L3 61Z" fill="url(#shine)"/>
+    <path d="M12 17 H20 L25 43 L30 17 H37 L42 43 L47 17 H55 L47 51 H39 L33.5 31 L28 51 H20 Z" fill="#FFFFFF"/>
+  </g>
 </svg>
