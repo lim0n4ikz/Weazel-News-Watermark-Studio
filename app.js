@@ -1,17 +1,31 @@
 const $ = id => document.getElementById(id);
 const tintableWatermarkPath='Public-Watermarks/WeazelNewsWatermarkmain.png';
-const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null,
-  titlePosition: 'bottom-left', authorsPosition: 'bottom-right', logoPosition: 'bottom-right',
-  positionTarget: 'logoPosition', precisePositionEnabled: false,
-  textStyles: {
+const watermarkSettingsStorageKey='weazel-watermark-settings-v1';
+const textStyleControlIds=new Set([
+  'fontFamily','fontSize','textColor','textOutlineEnabled','textOutlineColor',
+  'textOutlineWidth','textShadowEnabled','textShadowColor','textShadowBlur','textShadowSize'
+]);
+const watermarkPreferenceControlIds=new Set([
+  'watermarkTitle','watermarkAuthors','showLogo','watermarkLogo','logoScale','logoColor',
+  ...textStyleControlIds,'precisePosition'
+]);
+function createDefaultTextStyles() {
+  return {
     titlePosition: { fontFamily: 'Arial', fontSize: 6.5, textColor: '#ffffff',
       outlineEnabled:false, outlineColor:'#000000', outlineWidth:2,
       shadowEnabled:true, shadowColor:'#000000', shadowBlur:4, shadowSize:100 },
     authorsPosition: { fontFamily: 'Arial', fontSize: 6.5, textColor: '#ffffff',
       outlineEnabled:false, outlineColor:'#000000', outlineWidth:2,
       shadowEnabled:true, shadowColor:'#000000', shadowBlur:4, shadowSize:100 }
-  },
+  };
+}
+const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null,
+  titlePosition: 'bottom-left', authorsPosition: 'bottom-right', logoPosition: 'bottom-right',
+  positionTarget: 'logoPosition', precisePositionEnabled: false,
+  textStyles: createDefaultTextStyles(),
   finePositions: { titlePosition: null, authorsPosition: null, logoPosition: null },
+  previewBounds: null, hoveredPositionTarget: null, canvasDrag: null, dragGuides: null,
+  lastBuiltInWatermarkPath: 'Public-Watermarks/WeazelNewsWatermarkmain.png',
   watermarkRequest: 0, customWatermarkUrl: null, watermarkTintCache: null,
   positionHoldFrame: null, positionHoldButton: null, positionHoldPointerId: null,
   positionHoldTarget: null, positionHoldLastTime: 0, suppressPositionClickUntil: 0,
@@ -25,6 +39,8 @@ const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, 
   },
   photoQuality: {strength:0, scale:1},
   previewFrame: null};
+let editorUndoStack=[],editorRedoStack=[],editorHistoryTimer=null,lastEditorSnapshot=null;
+let watermarkSaveTimer=null,restoringEditorSnapshot=false,pendingWatermarkPreferences=null;
 const canvas = $('previewCanvas');
 const ctx = canvas.getContext('2d');
 function visibleImageCenterX(image) {
@@ -193,6 +209,173 @@ function settings() {
     qualityScale:state.photoQuality.scale
   };
 }
+function validPosition(value) {
+  return ['top-left','top-center','top-right','middle-left','middle-center','middle-right',
+    'bottom-left','bottom-center','bottom-right'].includes(value);
+}
+function restoreTextStyle(target,savedStyle) {
+  if(!savedStyle||typeof savedStyle!=='object')return;
+  const style=state.textStyles[target];
+  const fonts=['Arial','Verdana','Tahoma','Trebuchet MS','Georgia'];
+  if(fonts.includes(savedStyle.fontFamily))style.fontFamily=savedStyle.fontFamily;
+  if(Number.isFinite(savedStyle.fontSize))style.fontSize=clamp(savedStyle.fontSize,2,20);
+  ['textColor','outlineColor','shadowColor'].forEach(key=>{
+    if(typeof savedStyle[key]==='string'&&/^#[0-9a-f]{6}$/i.test(savedStyle[key]))style[key]=savedStyle[key];
+  });
+  ['outlineEnabled','shadowEnabled'].forEach(key=>{
+    if(typeof savedStyle[key]==='boolean')style[key]=savedStyle[key];
+  });
+  if(Number.isFinite(savedStyle.outlineWidth))style.outlineWidth=clamp(savedStyle.outlineWidth,1,12);
+  if(Number.isFinite(savedStyle.shadowBlur))style.shadowBlur=clamp(savedStyle.shadowBlur,0,20);
+  if(Number.isFinite(savedStyle.shadowSize))style.shadowSize=clamp(savedStyle.shadowSize,50,300);
+}
+function hasSavedWatermarkChanges(saved) {
+  const defaultPositions={
+    titlePosition:'bottom-left',
+    authorsPosition:'bottom-right',
+    logoPosition:'bottom-right'
+  };
+  if(typeof saved.title==='string'&&saved.title!=='')return true;
+  if(typeof saved.authors==='string'&&saved.authors!=='')return true;
+  if(saved.showLogo===false)return true;
+  if(Number.isFinite(saved.logoScale)&&clamp(saved.logoScale,50,200)!==100)return true;
+  if(typeof saved.logoColor==='string'&&saved.logoColor.toLowerCase()!=='#ffffff')return true;
+  if(typeof saved.logoPath==='string'&&saved.logoPath!=='Public-Watermarks/WeazelNewsWatermarkmain.png')return true;
+  if(saved.precisePositionEnabled===true)return true;
+  if(Object.keys(defaultPositions).some(key=>validPosition(saved[key])&&saved[key]!==defaultPositions[key]))return true;
+  const defaultTextStyles=createDefaultTextStyles();
+  for(const target of ['titlePosition','authorsPosition']) {
+    const savedStyle=saved.textStyles&&saved.textStyles[target];
+    if(savedStyle&&Object.keys(defaultTextStyles[target]).some(key=>
+      savedStyle[key]!==undefined&&savedStyle[key]!==defaultTextStyles[target][key]))return true;
+  }
+  return Boolean(saved.finePositions&&['titlePosition','authorsPosition','logoPosition'].some(key=>{
+    const position=saved.finePositions[key];
+    return position&&Number.isFinite(position.x)&&Number.isFinite(position.y);
+  }));
+}
+function applyWatermarkPreferences(saved) {
+  if(typeof saved.title==='string')$('watermarkTitle').value=saved.title;
+  if(typeof saved.authors==='string')$('watermarkAuthors').value=saved.authors;
+  if(typeof saved.showLogo==='boolean')$('showLogo').checked=saved.showLogo;
+  if(Number.isFinite(saved.logoScale))$('logoScale').value=String(clamp(saved.logoScale,50,200));
+  if(typeof saved.logoColor==='string'&&/^#[0-9a-f]{6}$/i.test(saved.logoColor))$('logoColor').value=saved.logoColor;
+  const availableLogos=Array.from($('watermarkLogo').options).map(option=>option.value);
+  if(availableLogos.includes(saved.logoPath)) {
+    $('watermarkLogo').value=saved.logoPath;
+    state.lastBuiltInWatermarkPath=saved.logoPath;
+  }
+  ['titlePosition','authorsPosition','logoPosition'].forEach(key=>{
+    if(validPosition(saved[key]))state[key]=saved[key];
+  });
+  ['titlePosition','authorsPosition'].forEach(key=>restoreTextStyle(key,saved.textStyles&&saved.textStyles[key]));
+  if(saved.finePositions&&typeof saved.finePositions==='object') {
+    ['titlePosition','authorsPosition','logoPosition'].forEach(key=>{
+      const position=saved.finePositions[key];
+      if(position&&Number.isFinite(position.x)&&Number.isFinite(position.y)) {
+        state.finePositions[key]={x:clamp(position.x,0,100),y:clamp(position.y,0,100)};
+      }
+    });
+  }
+  if(typeof saved.precisePositionEnabled==='boolean') {
+    state.precisePositionEnabled=saved.precisePositionEnabled;
+    $('precisePosition').checked=saved.precisePositionEnabled;
+  }
+}
+function loadWatermarkPreferences() {
+  let serialized;
+  try {
+    serialized=localStorage.getItem(watermarkSettingsStorageKey);
+  } catch(error) {
+    console.error('Unable to read saved watermark preferences',error);
+    showToast('Не удалось прочитать сохранённые настройки watermark');
+    return;
+  }
+  if(!serialized)return;
+  let saved;
+  try {
+    saved=JSON.parse(serialized);
+  } catch(error) {
+    console.error('Saved watermark preferences are invalid JSON',error);
+    showToast('Сохранённые настройки watermark повреждены');
+    return;
+  }
+  if(!saved||saved.version!==1) {
+    showToast('Версия сохранённых настроек watermark не поддерживается');
+    return;
+  }
+  if(hasSavedWatermarkChanges(saved)) {
+    pendingWatermarkPreferences=saved;
+    return;
+  }
+  applyWatermarkPreferences(saved);
+}
+function restorePendingWatermarkPreferences() {
+  if(!pendingWatermarkPreferences)return;
+  applyWatermarkPreferences(pendingWatermarkPreferences);
+  pendingWatermarkPreferences=null;
+  $('watermarkLogo').dispatchEvent(new Event('input',{bubbles:true}));
+  $('watermarkLogo').dispatchEvent(new Event('change',{bubbles:true}));
+  updateTargetEditor();
+  updateLogoColorEditor();
+  updatePositionGrid();
+  refresh();
+  clearTimeout(editorHistoryTimer);
+  editorHistoryTimer=null;
+  editorUndoStack=[];
+  editorRedoStack=[];
+  initializeEditorHistory();
+  $('restoreWatermarkDialog').close();
+}
+function discardPendingWatermarkPreferences() {
+  if(!pendingWatermarkPreferences)return;
+  try {
+    localStorage.removeItem(watermarkSettingsStorageKey);
+  } catch(error) {
+    console.error('Unable to discard saved watermark preferences',error);
+    showToast('Не удалось удалить сохранённые настройки watermark');
+  }
+  pendingWatermarkPreferences=null;
+  $('restoreWatermarkDialog').close();
+}
+function preventRestoreDialogDismissal(event) {
+  event.preventDefault();
+}
+$('restoreWatermarkSettings').addEventListener('click',restorePendingWatermarkPreferences);
+$('discardWatermarkSettings').addEventListener('click',discardPendingWatermarkPreferences);
+$('restoreWatermarkDialog').addEventListener('cancel',preventRestoreDialogDismissal);
+function saveWatermarkPreferences() {
+  const selectedLogo=$('watermarkLogo').value;
+  const logoPath=selectedLogo.startsWith('blob:')
+    ?state.lastBuiltInWatermarkPath
+    :selectedLogo;
+  const preferences={
+    version:1,
+    title:$('watermarkTitle').value,
+    authors:$('watermarkAuthors').value,
+    showLogo:$('showLogo').checked,
+    logoPath,
+    logoScale:+$('logoScale').value,
+    logoColor:$('logoColor').value,
+    titlePosition:state.titlePosition,
+    authorsPosition:state.authorsPosition,
+    logoPosition:state.logoPosition,
+    textStyles:state.textStyles,
+    finePositions:state.finePositions,
+    precisePositionEnabled:state.precisePositionEnabled
+  };
+  try {
+    localStorage.setItem(watermarkSettingsStorageKey,JSON.stringify(preferences));
+  } catch(error) {
+    console.error('Unable to save watermark preferences',error);
+    showToast('Не удалось сохранить настройки watermark в браузере');
+  }
+}
+function scheduleWatermarkPreferenceSave() {
+  if(restoringEditorSnapshot)return;
+  clearTimeout(watermarkSaveTimer);
+  watermarkSaveTimer=setTimeout(saveWatermarkPreferences,250);
+}
 function positionParts(position) {
   const [vertical,horizontal]=position.split('-');
   return {vertical,horizontal};
@@ -262,6 +445,7 @@ function drawTextLine(targetCtx, line, x, y, maxWidth, style) {
 }
 function drawWatermark(targetCtx, w, h, s) {
   const padX=Math.max(8,w*.04), padY=Math.max(8,h*.04);
+  const previousPreviewBounds=targetCtx===ctx?state.previewBounds:null;
   const logoImage=state.watermark&&s.logoColor?getTintedWatermark(s.logoColor):state.watermark;
   let logoW=0,logoH=0;
   if(logoImage) {
@@ -338,8 +522,10 @@ function drawWatermark(targetCtx, w, h, s) {
   };
   if(s.precisePositionEnabled) {
     Object.keys(bounds).forEach(key=>{
-      if(!s.finePositions[key]) {
-        const box=bounds[key];
+      const box=bounds[key];
+      const previousBox=previousPreviewBounds&&previousPreviewBounds[key];
+      const wasEmpty=previousBox&&(!previousBox.width||!previousBox.height);
+      if(box.width&&box.height&&(key!=='logoPosition'||drawLogo)&&(!s.finePositions[key]||wasEmpty)) {
         state.finePositions[key]=finePositionForBounds(box.x,box.y,box.width,box.height,padX,padY,w,h);
       }
     });
@@ -352,6 +538,11 @@ function drawWatermark(targetCtx, w, h, s) {
       y:fineCoordinate(fine.y,padY,h-2*padY,box.height)
     }:{x:box.x,y:box.y};
   });
+  if(targetCtx===ctx) {
+    state.previewBounds=Object.fromEntries(Object.keys(bounds).map(key=>[
+      key,{...bounds[key],...positions[key]}
+    ]));
+  }
   targetCtx.shadowColor='rgba(0,0,0,.6)';
   targetCtx.shadowBlur=Math.max(2,Math.min(w,h)*.008);
   if(drawLogo) targetCtx.drawImage(logoImage,positions.logoPosition.x,positions.logoPosition.y,logoW,logoH);
@@ -559,6 +750,34 @@ function renderPreview() {
   const width=Math.min((stage.clientWidth-30)*pixelRatio,maxPreviewWidth);
   const height=Math.min((stage.clientHeight-30)*pixelRatio,maxPreviewHeight);
   renderTo(ctx,item.img,settings(),width,height);
+  const highlightedTarget=state.canvasDrag?state.canvasDrag.target:state.hoveredPositionTarget;
+  const highlightedBounds=highlightedTarget&&state.previewBounds&&state.previewBounds[highlightedTarget];
+  if(highlightedBounds&&highlightedBounds.width&&highlightedBounds.height) {
+    ctx.save();
+    ctx.strokeStyle='#70b4ff';
+    ctx.lineWidth=Math.max(1,canvas.width*.002);
+    ctx.setLineDash([Math.max(3,canvas.width*.006),Math.max(2,canvas.width*.004)]);
+    ctx.strokeRect(highlightedBounds.x-4,highlightedBounds.y-4,highlightedBounds.width+8,highlightedBounds.height+8);
+    ctx.restore();
+  }
+  if(state.dragGuides) {
+    ctx.save();
+    ctx.strokeStyle='#4bd5ff';
+    ctx.lineWidth=Math.max(1,canvas.width*.002);
+    ctx.shadowColor='#142c47';
+    ctx.shadowBlur=Math.max(3,canvas.width*.012);
+    ctx.beginPath();
+    if(state.dragGuides.vertical!==null) {
+      ctx.moveTo(state.dragGuides.vertical,0);
+      ctx.lineTo(state.dragGuides.vertical,canvas.height);
+    }
+    if(state.dragGuides.horizontal!==null) {
+      ctx.moveTo(0,state.dragGuides.horizontal);
+      ctx.lineTo(canvas.width,state.dragGuides.horizontal);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   $('currentName').textContent=item.name;
   $('imagePosition').textContent=`${state.current+1} / ${state.images.length}`;
   [...$('thumbStrip').children].forEach((el,i)=>el.classList.toggle('active',i===state.current));
@@ -646,6 +865,138 @@ function updateTargetEditor(){
 function updateLogoColorEditor(){
   $('logoColorEditor').hidden=$('watermarkLogo').value!==tintableWatermarkPath;
 }
+function createEditorSnapshot() {
+  const controls=Array.from(document.querySelectorAll('input,select'))
+    .filter(element=>element.id&&element.type!=='file'&&element.id!=='positionTarget'&&!textStyleControlIds.has(element.id))
+    .map(element=>({id:element.id,value:element.value,checked:element.type==='checkbox'?element.checked:null}));
+  return JSON.stringify({
+    controls,
+    titlePosition:state.titlePosition,
+    authorsPosition:state.authorsPosition,
+    logoPosition:state.logoPosition,
+    precisePositionEnabled:state.precisePositionEnabled,
+    finePositions:state.finePositions,
+    textStyles:state.textStyles,
+    photoAdjustments:state.photoAdjustments,
+    photoQuality:state.photoQuality,
+    vignetteSmooth:state.vignetteSmooth,
+    lastBuiltInWatermarkPath:state.lastBuiltInWatermarkPath
+  });
+}
+function updateHistoryButtons() {
+  $('undoEdit').disabled=!editorUndoStack.length;
+  $('redoEdit').disabled=!editorRedoStack.length;
+}
+function initializeEditorHistory() {
+  lastEditorSnapshot=createEditorSnapshot();
+  updateHistoryButtons();
+}
+function commitEditorHistory() {
+  clearTimeout(editorHistoryTimer);
+  editorHistoryTimer=null;
+  if(restoringEditorSnapshot||!lastEditorSnapshot)return;
+  const current=createEditorSnapshot();
+  if(current===lastEditorSnapshot)return;
+  editorUndoStack.push(lastEditorSnapshot);
+  if(editorUndoStack.length>100)editorUndoStack.shift();
+  editorRedoStack=[];
+  lastEditorSnapshot=current;
+  updateHistoryButtons();
+}
+function scheduleEditorHistory() {
+  if(restoringEditorSnapshot||!lastEditorSnapshot)return;
+  clearTimeout(editorHistoryTimer);
+  editorHistoryTimer=setTimeout(commitEditorHistory,300);
+}
+function restoreEditorSnapshot(snapshot) {
+  const saved=JSON.parse(snapshot);
+  restoringEditorSnapshot=true;
+  try {
+    state.titlePosition=saved.titlePosition;
+    state.authorsPosition=saved.authorsPosition;
+    state.logoPosition=saved.logoPosition;
+    state.precisePositionEnabled=saved.precisePositionEnabled;
+    state.finePositions=saved.finePositions;
+    state.textStyles=saved.textStyles;
+    state.photoAdjustments=saved.photoAdjustments;
+    state.photoQuality=saved.photoQuality;
+    state.vignetteSmooth=saved.vignetteSmooth;
+    state.lastBuiltInWatermarkPath=saved.lastBuiltInWatermarkPath;
+    for(const control of saved.controls) {
+      const element=$(control.id);
+      if(!element)continue;
+      if(control.checked!==null)element.checked=control.checked;
+      if(control.id==='watermarkLogo'&&!Array.from(element.options).some(option=>option.value===control.value)) {
+        element.value=state.lastBuiltInWatermarkPath;
+      } else {
+        element.value=control.value;
+      }
+      element.dispatchEvent(new Event('input',{bubbles:true}));
+      element.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    state.photoAdjustments=saved.photoAdjustments;
+    updateTargetEditor();
+    updateLogoColorEditor();
+    updatePositionGrid();
+    updateVignettePositionGrid(state.photoAdjustments.vignettePosition);
+    document.querySelectorAll('#photoPresets button').forEach(button=>button.classList.remove('active'));
+    syncPhotoAdjustments();
+    syncPhotoQuality();
+    refresh();
+  } finally {
+    restoringEditorSnapshot=false;
+  }
+}
+function undoEditorChange() {
+  if(state.canvasDrag)stopCanvasDrag();
+  commitEditorHistory();
+  if(!editorUndoStack.length)return;
+  editorRedoStack.push(createEditorSnapshot());
+  restoreEditorSnapshot(editorUndoStack.pop());
+  lastEditorSnapshot=createEditorSnapshot();
+  updateHistoryButtons();
+  scheduleWatermarkPreferenceSave();
+}
+function redoEditorChange() {
+  if(state.canvasDrag)stopCanvasDrag();
+  commitEditorHistory();
+  if(!editorRedoStack.length)return;
+  editorUndoStack.push(createEditorSnapshot());
+  restoreEditorSnapshot(editorRedoStack.pop());
+  lastEditorSnapshot=createEditorSnapshot();
+  updateHistoryButtons();
+  scheduleWatermarkPreferenceSave();
+}
+function isTextEditingTarget(target) {
+  return target.isContentEditable||target instanceof HTMLTextAreaElement||
+    (target instanceof HTMLInputElement&&['text','search','url','email','password'].includes(target.type));
+}
+document.addEventListener('input',event=>{
+  const control=event.target;
+  if(!(control instanceof HTMLInputElement||control instanceof HTMLSelectElement)||control.type==='file')return;
+  if(control.id!=='positionTarget')scheduleEditorHistory();
+  if(watermarkPreferenceControlIds.has(control.id))scheduleWatermarkPreferenceSave();
+});
+document.addEventListener('change',event=>{
+  const control=event.target;
+  if(!(control instanceof HTMLInputElement||control instanceof HTMLSelectElement)||control.type==='file')return;
+  if(control.id!=='positionTarget')scheduleEditorHistory();
+  if(watermarkPreferenceControlIds.has(control.id))scheduleWatermarkPreferenceSave();
+});
+document.addEventListener('keydown',event=>{
+  if(!(event.ctrlKey||event.metaKey)||event.altKey||isTextEditingTarget(event.target))return;
+  const key=event.code==='KeyZ'?'z':event.code==='KeyY'?'y':event.key.toLowerCase();
+  if(key==='z') {
+    event.preventDefault();
+    if(event.shiftKey)redoEditorChange();
+    else undoEditorChange();
+  } else if(key==='y') {
+    event.preventDefault();
+    redoEditorChange();
+  }
+});
+$('undoEdit').addEventListener('click',undoEditorChange);
+$('redoEdit').addEventListener('click',redoEditorChange);
 function setupCustomSelects() {
   const wrappers=[];
   document.querySelectorAll('select').forEach(select=>{
@@ -770,6 +1121,132 @@ function updatePositionGrid() {
     button.setAttribute('aria-pressed',String(selected));
   });
 }
+function canvasPositionTargetAt(event) {
+  const bounds=state.previewBounds;
+  const rect=canvas.getBoundingClientRect();
+  if(!bounds||!rect.width||!rect.height)return null;
+  const x=(event.clientX-rect.left)*canvas.width/rect.width;
+  const y=(event.clientY-rect.top)*canvas.height/rect.height;
+  const hitPadding=Math.max(8,canvas.width*.006);
+  for(const target of ['authorsPosition','titlePosition','logoPosition']) {
+    const box=bounds[target];
+    if(box&&box.width&&box.height&&x>=box.x-hitPadding&&x<=box.x+box.width+hitPadding&&
+      y>=box.y-hitPadding&&y<=box.y+box.height+hitPadding)return target;
+  }
+  return null;
+}
+function setCanvasPositionTarget(target) {
+  $('positionTarget').value=target;
+  $('positionTarget').dispatchEvent(new Event('input',{bubbles:true}));
+  $('positionTarget').dispatchEvent(new Event('change',{bubbles:true}));
+}
+function snapPositionAxis(position,size,minimum,maximum,candidates,tolerance) {
+  const offsets=[0,size/2,size];
+  let best=null;
+  for(const candidate of candidates) {
+    for(const offset of offsets) {
+      const snapped=candidate-offset;
+      if(snapped<minimum||snapped>maximum)continue;
+      const distance=Math.abs(snapped-position);
+      if(distance<=tolerance&&(!best||distance<best.distance))best={position:snapped,guide:candidate,distance};
+    }
+  }
+  return best;
+}
+canvas.addEventListener('pointermove',event=>{
+  if(state.canvasDrag)return;
+  const target=canvasPositionTargetAt(event);
+  if(target===state.hoveredPositionTarget)return;
+  state.hoveredPositionTarget=target;
+  canvas.style.cursor=target?'grab':'default';
+  schedulePreview();
+});
+canvas.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  const target=canvasPositionTargetAt(event);
+  if(!target)return;
+  event.preventDefault();
+  const box=state.previewBounds[target];
+  const rect=canvas.getBoundingClientRect();
+  const pointerX=(event.clientX-rect.left)*canvas.width/rect.width;
+  const pointerY=(event.clientY-rect.top)*canvas.height/rect.height;
+  state.positionTarget=target;
+  state.precisePositionEnabled=true;
+  $('precisePosition').checked=true;
+  if(!state.finePositions[target]) {
+    const padX=Math.max(8,canvas.width*.04),padY=Math.max(8,canvas.height*.04);
+    state.finePositions[target]=finePositionForBounds(box.x,box.y,box.width,box.height,padX,padY,canvas.width,canvas.height);
+  }
+  updatePositionGrid();
+  state.hoveredPositionTarget=target;
+  state.canvasDrag={
+    target,
+    grabOffsetX:(pointerX-box.x)/box.width,
+    grabOffsetY:(pointerY-box.y)/box.height
+  };
+  canvas.style.cursor='grabbing';
+});
+document.addEventListener('pointermove',event=>{
+  const drag=state.canvasDrag;
+  if(!drag)return;
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const box=state.previewBounds&&state.previewBounds[drag.target];
+  if(!box)return;
+  const pointerX=(event.clientX-rect.left)*canvas.width/rect.width;
+  const pointerY=(event.clientY-rect.top)*canvas.height/rect.height;
+  const padX=Math.max(8,canvas.width*.04),padY=Math.max(8,canvas.height*.04);
+  const travelX=Math.max(1,canvas.width-2*padX-box.width);
+  const travelY=Math.max(1,canvas.height-2*padY-box.height);
+  const position=state.finePositions[drag.target];
+  const nextX=clamp(Math.round(pointerX-drag.grabOffsetX*box.width),padX,padX+travelX);
+  const nextY=clamp(Math.round(pointerY-drag.grabOffsetY*box.height),padY,padY+travelY);
+  const otherBoxes=Object.entries(state.previewBounds||{})
+    .filter(([target,other])=>target!==drag.target&&other.width&&other.height)
+    .map(([,other])=>other);
+  const verticalCandidates=[padX,canvas.width/2,canvas.width-padX];
+  const horizontalCandidates=[padY,canvas.height/2,canvas.height-padY];
+  otherBoxes.forEach(other=>{
+    verticalCandidates.push(other.x,other.x+other.width/2,other.x+other.width);
+    horizontalCandidates.push(other.y,other.y+other.height/2,other.y+other.height);
+  });
+  const tolerance=2*canvas.width/rect.width;
+  const verticalSnap=snapPositionAxis(nextX,box.width,padX,padX+travelX,verticalCandidates,tolerance);
+  const horizontalSnap=snapPositionAxis(nextY,box.height,padY,padY+travelY,horizontalCandidates,tolerance);
+  const snappedX=verticalSnap?verticalSnap.position:nextX;
+  const snappedY=horizontalSnap?horizontalSnap.position:nextY;
+  position.x=clamp((snappedX-padX)/travelX*100,0,100);
+  position.y=clamp((snappedY-padY)/travelY*100,0,100);
+  state.dragGuides={
+    vertical:verticalSnap?verticalSnap.guide:null,
+    horizontal:horizontalSnap?horizontalSnap.guide:null
+  };
+  state.previewBounds[drag.target]={...box,x:snappedX,y:snappedY};
+  state[drag.target]=positionFromFineCoordinates(position);
+  updatePositionGrid();
+  schedulePreview();
+});
+function stopCanvasDrag() {
+  if(!state.canvasDrag)return;
+  const target=state.canvasDrag.target;
+  state.canvasDrag=null;
+  state.dragGuides=null;
+  setCanvasPositionTarget(target);
+  canvas.style.cursor=state.hoveredPositionTarget?'grab':'default';
+  schedulePreview();
+  scheduleEditorHistory();
+  scheduleWatermarkPreferenceSave();
+}
+document.addEventListener('pointerup',stopCanvasDrag);
+document.addEventListener('pointercancel',stopCanvasDrag);
+canvas.addEventListener('pointerleave',()=>{
+  if(state.canvasDrag)return;
+  if(state.hoveredPositionTarget) {
+    state.hoveredPositionTarget=null;
+    canvas.style.cursor='default';
+    schedulePreview();
+  }
+});
 function positionFromFineCoordinates(position) {
   const horizontal=position.x<33.3?'left':(position.x>66.7?'right':'center');
   const vertical=position.y<33.3?'top':(position.y>66.7?'bottom':'middle');
@@ -806,6 +1283,8 @@ function moveFinePosition(button,amount) {
   state[target]=positionFromFineCoordinates(position);
   updatePositionGrid();
   schedulePreview();
+  scheduleEditorHistory();
+  scheduleWatermarkPreferenceSave();
   return true;
 }
 function stopPositionHold() {
@@ -851,6 +1330,8 @@ $('positionGrid').addEventListener('click',event=>{
   }
   updatePositionGrid();
   refresh();
+  scheduleEditorHistory();
+  scheduleWatermarkPreferenceSave();
 });
 $('positionGrid').addEventListener('pointerdown',event=>{
   const button=event.target.closest('button[data-position]');
@@ -907,6 +1388,7 @@ function syncPhotoAdjustments(){
   state.photoAdjustments.vignetteShape=$('vignetteShape').value;
   updatePhotoLabels();
   schedulePreview();
+  scheduleEditorHistory();
 }
 Object.keys(photoRangeKeys).forEach(id=>{
   $(id).addEventListener('input',()=>{
@@ -1007,6 +1489,7 @@ function syncPhotoQuality(){
  state.photoQuality.scale=+$('photoQualityScale').value;
  $('photoQualityStrengthValue').textContent=`${state.photoQuality.strength}%`;
  schedulePreview();
+ scheduleEditorHistory();
 }
 $('photoQualityStrength').addEventListener('input',syncPhotoQuality);
 $('photoQualityScale').addEventListener('change',syncPhotoQuality);
@@ -1190,7 +1673,47 @@ async function downloadAll(){
 }
 $('downloadCurrent').addEventListener('click',downloadOne);
 $('downloadAllBottom').addEventListener('click',downloadAll);
+function resetWatermarkPreferences() {
+  commitEditorHistory();
+  clearTimeout(watermarkSaveTimer);
+  try {
+    localStorage.removeItem(watermarkSettingsStorageKey);
+  } catch(error) {
+    console.error('Unable to clear saved watermark preferences',error);
+    showToast('Не удалось очистить сохранённые настройки watermark');
+  }
+  if(state.customWatermarkUrl)removeCustomWatermarkOption();
+  $('watermarkTitle').value='';
+  $('watermarkAuthors').value='';
+  $('showLogo').checked=true;
+  $('watermarkLogo').value='Public-Watermarks/WeazelNewsWatermarkmain.png';
+  $('logoScale').value='100';
+  $('logoColor').value='#ffffff';
+  $('precisePosition').checked=false;
+  state.titlePosition='bottom-left';
+  state.authorsPosition='bottom-right';
+  state.logoPosition='bottom-right';
+  state.precisePositionEnabled=false;
+  state.finePositions={titlePosition:null,authorsPosition:null,logoPosition:null};
+  state.textStyles=createDefaultTextStyles();
+  state.lastBuiltInWatermarkPath='Public-Watermarks/WeazelNewsWatermarkmain.png';
+  $('watermarkLogo').dispatchEvent(new Event('input',{bubbles:true}));
+  $('watermarkLogo').dispatchEvent(new Event('change',{bubbles:true}));
+  $('positionTarget').value='logoPosition';
+  $('positionTarget').dispatchEvent(new Event('input',{bubbles:true}));
+  $('positionTarget').dispatchEvent(new Event('change',{bubbles:true}));
+  $('precisePosition').dispatchEvent(new Event('change',{bubbles:true}));
+  updateTargetEditor();
+  updateLogoColorEditor();
+  updatePositionGrid();
+  refresh();
+  scheduleEditorHistory();
+  scheduleWatermarkPreferenceSave();
+  showToast('Настройки watermark сброшены');
+}
+$('resetWatermarkSettings').addEventListener('click',resetWatermarkPreferences);
 $('watermarkLogo').addEventListener('change',event=>{
+  if(!event.target.value.startsWith('blob:'))state.lastBuiltInWatermarkPath=event.target.value;
   loadWatermark(event.target.value);
   updateLogoColorEditor();
 });
@@ -1201,6 +1724,7 @@ $('watermarkUpload').addEventListener('change',event=>{
 window.addEventListener('beforeunload',()=>{
   if(state.customWatermarkUrl)URL.revokeObjectURL(state.customWatermarkUrl);
 });
+loadWatermarkPreferences();
 loadWatermark($('watermarkLogo').value);
 setupCustomSelects();
 updateTargetEditor();
@@ -1209,3 +1733,5 @@ updatePositionGrid();
 updateLabels();
 syncPhotoAdjustments();
 syncPhotoQuality();
+initializeEditorHistory();
+if(pendingWatermarkPreferences)$('restoreWatermarkDialog').showModal();

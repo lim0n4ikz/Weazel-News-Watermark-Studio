@@ -25,7 +25,7 @@
   <link rel="shortcut icon" href="service-files/favicon.ico?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="service-files/favicon-180.png?v=2">
   <meta name="apple-mobile-web-app-title" content="Watermark Studio">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -40,6 +40,10 @@
         </div>
         <div class="top-actions">
           <span class="privacy"><span class="status-dot"></span> Обработка в браузере</span>
+          <div class="history-actions" role="group" aria-label="История изменений">
+            <button type="button" class="icon-btn history-control" id="undoEdit" aria-label="Отменить изменение" aria-keyshortcuts="Control+Z Meta+Z" title="Отменить (Ctrl+Z)" disabled>↶</button>
+            <button type="button" class="icon-btn history-control" id="redoEdit" aria-label="Повторить изменение" aria-keyshortcuts="Control+Y Meta+Y" title="Повторить (Ctrl+Y)" disabled>↷</button>
+          </div>
           <button type="button" class="download-stat" id="downloadStatsButton" aria-haspopup="dialog" aria-controls="downloadStatsDialog">
             <span class="download-stat-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -65,8 +69,8 @@
             <input id="imageInput" type="file" accept="image/*" multiple hidden>
             <div class="upload-icon">↑</div>
             <strong>Перетащите фотографии сюда</strong>
-            <span>или <u>выберите файлы</u> на компьютере</span>
-            <small>JPG, PNG, WEBP · Выберите, перетащите или вставьте фото через Ctrl+V</small>
+            <span>или <u>выберите перетащите</u> или <u>вставьте фото через Ctrl+V файлы</u> на компьютере</span>
+            <small>JPG, PNG, WEBP</small>
           </label>
 
           <div class="preview-wrap hidden" id="previewWrap">
@@ -81,7 +85,7 @@
             </div>
             <div class="canvas-stage" id="canvasStage">
               <canvas id="previewCanvas"></canvas>
-              <div class="canvas-hint">Предпросмотр водяного знака</div>
+              <div class="canvas-hint">Перетащите элемент; голубые линии помогут точно выровнять его по центру и другим элементам</div>
             </div>
             <div class="thumb-strip" id="thumbStrip"></div>
           </div>
@@ -110,6 +114,7 @@
               <label class="field-label" for="watermarkAuthors">Авторы (через запятую)</label>
               <input class="text-input" id="watermarkAuthors" type="text" placeholder="Имя Фамилия, Имя Фамилия">
             </div>
+            <button type="button" class="btn btn-secondary watermark-reset" id="resetWatermarkSettings">Сбросить настройки watermark</button>
             <label class="field-label" for="positionTarget">Что редактировать</label>
             <select id="positionTarget" class="select-input">
               <option value="titlePosition">Название</option>
@@ -339,8 +344,16 @@
       </table>
     </div>
   </dialog>
+  <dialog class="restore-dialog" id="restoreWatermarkDialog" aria-labelledby="restoreWatermarkTitle" aria-describedby="restoreWatermarkDescription">
+    <h2 id="restoreWatermarkTitle">Восстановить настройки watermark?</h2>
+    <p id="restoreWatermarkDescription">В браузере найдены настройки, отличающиеся от исходных. Восстановить их или начать с настроек по умолчанию?</p>
+    <div class="restore-dialog-actions">
+      <button type="button" class="btn btn-secondary" id="discardWatermarkSettings">Начать с нуля</button>
+      <button type="button" class="btn btn-primary" id="restoreWatermarkSettings" autofocus>Восстановить</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=8"></script>
   <script type="module" src="firebase-counter.js?v=2"></script>
 </body>
 </html>

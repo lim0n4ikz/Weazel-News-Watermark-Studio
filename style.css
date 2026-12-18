@@ -103,3 +103,15 @@
 .stats-table td:last-child,.stats-table th:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .stats-table tbody tr:last-child td{border-bottom:0}
 @media(max-width:520px){.stats-dialog{padding:17px}.stats-dialog-header h2{font-size:15px}.stats-table th,.stats-table td{padding:10px 9px}}
+.canvas-stage canvas{touch-action:none}
+.history-actions{display:flex;gap:6px}
+.history-control:disabled{opacity:.35;cursor:not-allowed}
+.restore-dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:1px solid #304968;border-radius:16px;background:#111b2b;color:#e5efff;box-shadow:0 24px 80px #0009}
+.restore-dialog::backdrop{background:#030812c9;backdrop-filter:blur(3px)}
+.restore-dialog h2{margin:0 0 10px;font-size:17px}
+.restore-dialog p{margin:0;color:#91a5c1;font-size:12px;line-height:1.55}
+.restore-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.restore-dialog-actions button{min-height:40px}
+.restore-dialog button:focus-visible{outline:2px solid #78b5ff;outline-offset:3px}
+@media(max-width:520px){.restore-dialog{padding:18px}.restore-dialog-actions{flex-direction:column-reverse}.restore-dialog-actions button{width:100%}}
+.watermark-reset{width:100%;margin-top:12px;padding:9px 11px;font-size:10px}
