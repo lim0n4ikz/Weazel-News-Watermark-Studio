@@ -36,7 +36,7 @@
             <span class="brand-mark">W</span>
             <span><strong>Weazel News Watermark</strong><small>STUDIO</small></span>
           </a>
-          <div class="eyebrow">IMAGE WORKSPACE</div><h1>Водяной знак</h1>
+
         </div>
         <div class="top-actions">
           <span class="privacy"><span class="status-dot"></span> Обработка в браузере</span>
@@ -93,16 +93,35 @@
         </section>
 
         <aside class="settings-column">
+          <nav class="inspector-tabs" aria-label="Панели редактора">
+            <button type="button" class="active" data-inspector-tab="watermark">Текст и логотипы</button>
+            <button type="button" data-inspector-tab="photo">Фото</button>
+            <button type="button" data-inspector-tab="export">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Экспорт</span>
+            </button>
+          </nav>
+          <div class="inspector-pane" data-inspector-pane="export" hidden>
           <section class="panel export-panel">
             <div class="section-title"><span class="number">01</span> ЭКСПОРТ</div>
             <div><label class="field-label" for="format">Формат</label><select class="select-input" id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WEBP</option></select></div>
-            <button class="btn btn-primary export-button" id="downloadCurrent" disabled>↓ Скачать текущую фотографию</button>
+            <div class="export-current-row">
+              <button class="btn btn-primary export-button" id="downloadCurrent" disabled>Скачать текущую фотографию</button>
+              <button type="button" class="export-download-icon" id="downloadCurrentIcon" disabled aria-label="Скачать текущую фотографию" title="Скачать">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
             <button class="btn btn-secondary export-button" id="downloadAllBottom" disabled>Скачать все фотографии <span id="bottomCount"></span></button>
             <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
           </section>
-
+          </div>
+          <div class="inspector-pane active" data-inspector-pane="watermark">
           <section class="panel settings-panel">
-            <div class="panel-heading compact"><div><h2>Настройки watermark</h2><p>Настройте внешний вид</p></div><span class="gear">⚙</span></div>
+            <div class="panel-heading compact"><div><h2>Текст и логотипы</h2><p>Подписи и оформление элементов</p></div><span class="gear">⚙</span></div>
 
             <div class="section-title"><span class="number">02</span> ПОДПИСЬ</div>
             <div class="target-editor" id="titleEditor">
@@ -113,12 +132,17 @@
               <label class="field-label" for="watermarkAuthors">Авторы (через запятую)</label>
               <input class="text-input" id="watermarkAuthors" type="text" placeholder="Имя Фамилия, Имя Фамилия">
             </div>
-            <button type="button" class="btn btn-secondary watermark-reset" id="resetWatermarkSettings">Сбросить настройки watermark</button>
-            <label class="field-label" for="positionTarget">Что редактировать</label>
-            <select id="positionTarget" class="select-input">
+            <div id="extraTextsContainer" class="extra-items"></div>
+            <button type="button" class="btn btn-secondary add-extra-item" id="addExtraText">+ Добавить поле текста</button>
+            <div id="extraLogosContainer" class="extra-items"></div>
+            <section class="layers-panel" aria-label="Слои текста и логотипов">
+              <div class="layers-heading"><span>Слои · перетащите для порядка</span><div><button type="button" id="addExtraTextLayer" title="Добавить текст">+ Т</button></div></div>
+              <div class="layers-list" id="layersList"></div>
+            </section>
+            <select id="positionTarget" hidden>
               <option value="titlePosition">Название</option>
               <option value="authorsPosition">Авторы</option>
-              <option value="logoPosition" selected>Водяной знак</option>
+              <option value="logoPosition" selected>Основной логотип</option>
             </select>
             <div class="target-editor" id="logoEditor" hidden>
               <label class="toggle-row" for="showLogo">
@@ -136,6 +160,7 @@
                 <option value="Public-Watermarks/WeazelNewsWatermark-2-dark.png">Круглый — тёмный</option>
                 <option value="Public-Watermarks/WeazelNewsWatermark-3-light.png">Текстовый — светлый</option>
                 <option value="Public-Watermarks/WeazelNewsWatermark-3-dark.png">Текстовый — тёмный</option>
+                <option value="Public-Watermarks/WeazelNewsWatermark-4.png">Баннер</option>
               </select>
               <div class="field-spacer"></div>
               <label class="logo-upload" for="watermarkUpload">
@@ -221,10 +246,18 @@
                     <input id="precisePosition" type="checkbox">
                     <i></i>
                   </label>
+                  <label class="toggle-row" for="allowOverflow">
+                    <span><b>Выходить за рамки фото</b><small>Логотипы и текст могут располагаться на отступах вокруг фото</small></span>
+                    <input id="allowOverflow" type="checkbox" checked>
+                    <i></i>
+                  </label>
                 </div>
               </div>
             </details>
+            <button type="button" class="btn btn-secondary watermark-reset" id="resetWatermarkSettings">Сбросить настройки текста и логотипов</button>
           </section>
+          </div>
+          <div class="inspector-pane" data-inspector-pane="photo" hidden>
           <section class="panel photo-editor-panel">
             <div class="section-title"><span class="number">03</span> РЕДАКТОР ФОТО</div>
             <div class="photo-presets" id="photoPresets">
@@ -322,6 +355,7 @@
             </section>
             <button type="button" class="btn btn-secondary photo-reset" id="photoReset">Сбросить коррекции</button>
           </section>
+          </div>
         </aside>
       </section>
       <footer>© 2026 Weazel News Watermark Studio <span>Создано для быстрой обработки изображений</span></footer>
@@ -352,7 +386,28 @@
     </div>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=28"></script>
   <script type="module" src="firebase-counter.js?v=2"></script>
+  <script>
+    window.addEventListener('message',event=>{
+      if(!event.source||event.data?.type!=='watermark-tutorial-target')return;
+      const elements=[...document.querySelectorAll(event.data.selector||'')].filter(element=>{
+        const rect=element.getBoundingClientRect();
+        return rect.width>0&&rect.height>0&&!element.closest('[hidden]');
+      });
+      const element=elements.find(item=>getComputedStyle(item).visibility!=='hidden'&&getComputedStyle(item).display!=='none')||elements[0];
+      if(!element)return;
+      const rect=element.getBoundingClientRect();
+      event.source.postMessage({
+        type:'watermark-tutorial-target-result',
+        requestId:event.data.requestId,
+        selector:event.data.selector,
+        x:rect.left+rect.width/2,
+        y:rect.top+rect.height/2,
+        width:rect.width,
+        height:rect.height
+      },'*');
+    });
+  </script>
 </body>
 </html>
