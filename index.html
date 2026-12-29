@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ru">
 <head>
+  <!-- Метаданные страницы: язык, адаптация для мобильных устройств,
+       сетевые превью и ссылки на стили приложения. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090d18">
@@ -28,6 +30,7 @@
   <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
+  <!-- Общая оболочка приложения и верхняя панель навигации/статуса. -->
   <div class="app-shell">
     <main class="main">
       <header class="topbar">
@@ -59,6 +62,8 @@
       </header>
 
       <section class="workspace">
+        <!-- Левая часть: загрузка фотографий, холст предпросмотра,
+             навигация по списку и миниатюры. -->
         <section class="preview-panel panel">
           <div class="panel-heading">
             <div><h2>Предпросмотр</h2><p>Загрузите изображение, чтобы начать работу</p></div>
@@ -93,6 +98,8 @@
         </section>
 
         <aside class="settings-column">
+          <!-- Правая часть: вкладки переключают независимые панели
+               настроек водяного знака, фото и экспорта. -->
           <nav class="inspector-tabs" aria-label="Панели редактора">
             <button type="button" class="active" data-inspector-tab="watermark">Текст и логотипы</button>
             <button type="button" data-inspector-tab="photo">Фото</button>
@@ -103,6 +110,7 @@
               <span>Экспорт</span>
             </button>
           </nav>
+          <!-- Панель экспорта и выбора формата выходных файлов. -->
           <div class="inspector-pane" data-inspector-pane="export" hidden>
           <section class="panel export-panel">
             <div class="section-title"><span class="number">01</span> ЭКСПОРТ</div>
@@ -119,6 +127,8 @@
             <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
           </section>
           </div>
+          <!-- Панель подписи и логотипов: текстовые поля, дополнительные слои,
+               порядок наложения и дополнительные параметры оформления. -->
           <div class="inspector-pane active" data-inspector-pane="watermark">
           <section class="panel settings-panel">
             <div class="panel-heading compact"><div><h2>Текст и логотипы</h2><p>Подписи и оформление элементов</p></div><span class="gear">⚙</span></div>
@@ -257,6 +267,7 @@
             <button type="button" class="btn btn-secondary watermark-reset" id="resetWatermarkSettings">Сбросить настройки текста и логотипов</button>
           </section>
           </div>
+          <!-- Панель коррекции фото: пресеты, свет, цвет, резкость и эффекты. -->
           <div class="inspector-pane" data-inspector-pane="photo" hidden>
           <section class="panel photo-editor-panel">
             <div class="section-title"><span class="number">03</span> РЕДАКТОР ФОТО</div>
@@ -361,6 +372,7 @@
       <footer>© 2026 Weazel News Watermark Studio <span>Создано для быстрой обработки изображений</span></footer>
     </main>
   </div>
+  <!-- Модальные окна: статистика скачиваний и предложение восстановить настройки. -->
   <dialog class="stats-dialog" id="downloadStatsDialog" aria-labelledby="downloadStatsTitle">
     <div class="stats-dialog-header">
       <div>
@@ -386,6 +398,8 @@
     </div>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
+  <!-- Основной код редактора, модуль статистики и вспомогательный bridge
+       для поиска элементов на странице из обучающего интерфейса. -->
   <script src="app.js?v=28"></script>
   <script type="module" src="firebase-counter.js?v=2"></script>
   <script>

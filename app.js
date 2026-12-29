@@ -1,3 +1,4 @@
+// Общие элементы интерфейса и постоянные ключи приложения.
 const $ = id => document.getElementById(id);
 const tintableWatermarkPath='Public-Watermarks/WeazelNewsWatermarkmain.png';
 const watermarkSettingsStorageKey='weazel-watermark-settings-v1';
@@ -9,6 +10,8 @@ const watermarkPreferenceControlIds=new Set([
   'watermarkTitle','watermarkAuthors','showLogo','watermarkLogo','logoScale','logoColor',
   ...textStyleControlIds,'precisePosition'
 ]);
+// Стилевые настройки создаются отдельно для названия и списка авторов,
+// чтобы у каждой текстовой позиции был собственный набор параметров.
 function createDefaultTextStyles() {
   return {
     titlePosition: { fontFamily: 'Arial', fontSize: 6.5, textColor: '#ffffff',
@@ -19,6 +22,8 @@ function createDefaultTextStyles() {
       shadowEnabled:true, shadowColor:'#000000', shadowBlur:4, shadowSize:100 }
   };
 }
+// Единое состояние редактора: загруженные фотографии, активные слои,
+// позиции, текстовые стили, настройки коррекции и вспомогательные данные drag-and-drop.
 const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null,
   titlePosition: 'bottom-left', authorsPosition: 'bottom-right', logoPosition: 'bottom-right',
   positionTarget: 'logoPosition', precisePositionEnabled: false, allowOverflow:true,
@@ -45,6 +50,8 @@ let editorUndoStack=[],editorRedoStack=[],editorHistoryTimer=null,lastEditorSnap
 let watermarkSaveTimer=null,restoringEditorSnapshot=false,pendingWatermarkPreferences=null;
 const canvas = $('previewCanvas');
 const ctx = canvas.getContext('2d');
+// Определяет видимую границу непрозрачных пикселей логотипа.
+// По ней вычисляется центр контента, который может отличаться от геометрического центра файла.
 function visibleImageCenterX(image) {
   const scanCanvas=document.createElement('canvas');
   scanCanvas.width=image.naturalWidth;
@@ -65,6 +72,8 @@ function visibleImageCenterX(image) {
   if(maxX<minX) throw new Error('В изображении нет видимого логотипа');
   return (minX+maxX+1)/(2*width);
 }
+// Создаёт и кеширует одноцветную версию основного логотипа:
+// яркость исходного изображения передаётся в выбранный пользователем цвет.
 function getTintedWatermark(color) {
   const cached=state.watermarkTintCache;
   if(cached&&cached.image===state.watermark&&cached.color===color)return cached.canvas;
@@ -86,6 +95,7 @@ function getTintedWatermark(color) {
   state.watermarkTintCache={image:state.watermark,color,canvas};
   return canvas;
 }
+// То же преобразование для дополнительного логотипа конкретного слоя.
 function getTintedExtraLogo(item) {
   if(item.tintCache&&item.tintCache.image===item.image&&item.tintCache.color===item.color)return item.tintCache.canvas;
   const canvas=document.createElement('canvas');
@@ -106,6 +116,8 @@ function getTintedExtraLogo(item) {
   item.tintCache={image:item.image,color:item.color,canvas};
   return canvas;
 }
+// Загружает логотип и игнорирует устаревшие асинхронные запросы
+// по идентификатору watermarkRequest.
 function loadWatermark(path) {
   const request=++state.watermarkRequest,image=new Image();
   state.watermark=null;
@@ -185,6 +197,7 @@ function showToast(message) {
   const el = $('toast'); el.textContent = message; el.classList.add('show');
   clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
+// Переключает вкладки и связанные панели инспектора.
 function selectInspectorTab(name) {
   document.querySelectorAll('[data-inspector-tab]').forEach(button=>{
     button.classList.toggle('active',button.dataset.inspectorTab===name);
@@ -205,6 +218,8 @@ function selectLayer(target) {
   $('positionTarget').dispatchEvent(new Event('change',{bubbles:true}));
   renderLayers();
 }
+// Формирует список слоёв и связывает операции выбора, удаления и сортировки
+// с отдельными редакторами дополнительного текста и логотипов.
 function renderLayers() {
   const list=$('layersList');
   if(!list)return;
@@ -308,6 +323,7 @@ $('addExtraTextLayer').addEventListener('click',()=>addExtraText());
 window.addEventListener('error',event=>{
   console.error('Watermark Studio runtime error',event.error||event.message);
 });
+// Возвращает параметры стиля для нового дополнительного текстового слоя.
 function defaultTextStyle() {
   return { fontFamily:'Arial', fontSize:6.5, textColor:'#ffffff',
     outlineEnabled:false, outlineColor:'#000000', outlineWidth:2,
@@ -403,6 +419,7 @@ function removeExtraLogo(id) {
   renderExtraItems();updateTargetEditor();refresh();scheduleEditorHistory();
 }
 $('addExtraText').addEventListener('click',addExtraText);
+// Обёртки для асинхронной загрузки файлов и проверки типов изображений.
 function fileToImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file), img = new Image();
@@ -432,6 +449,7 @@ async function addFiles(files) {
   }
   if (added) { state.current = state.images.length - added; updateUI(); showToast(`Добавлено фотографий: ${added}`); }
 }
+// Собирает текущее состояние интерфейса в объект настроек предпросмотра и экспорта.
 function settings() {
   return {
     title:$('watermarkTitle').value.trim(),
@@ -460,6 +478,7 @@ function validPosition(value) {
   return ['top-left','top-center','top-right','middle-left','middle-center','middle-right',
     'bottom-left','bottom-center','bottom-right'].includes(value);
 }
+// Восстановление настроек объединяет сохранённые значения с актуальными элементами интерфейса.
 function restoreTextStyle(target,savedStyle) {
   if(!savedStyle||typeof savedStyle!=='object')return;
   const style=state.textStyles[target];
@@ -476,6 +495,8 @@ function restoreTextStyle(target,savedStyle) {
   if(Number.isFinite(savedStyle.shadowBlur))style.shadowBlur=clamp(savedStyle.shadowBlur,0,20);
   if(Number.isFinite(savedStyle.shadowSize))style.shadowSize=clamp(savedStyle.shadowSize,50,300);
 }
+// Сравнивает сохранённые параметры с текущими значениями,
+// чтобы предложить восстановление только при наличии реальных изменений.
 function hasSavedWatermarkChanges(saved) {
   const defaultPositions={
     titlePosition:'bottom-left',
@@ -505,6 +526,7 @@ function hasSavedWatermarkChanges(saved) {
     return position&&Number.isFinite(position.x)&&Number.isFinite(position.y);
   }));
 }
+// Применяет сохранённый набор настроек и проверяет его поля перед записью в state.
 function applyWatermarkPreferences(saved) {
   if(typeof saved.title==='string')$('watermarkTitle').value=saved.title;
   if(typeof saved.authors==='string')$('watermarkAuthors').value=saved.authors;
@@ -540,6 +562,8 @@ function applyWatermarkPreferences(saved) {
     $('allowOverflow').checked=saved.allowOverflow;
   }
 }
+// Формирует имя локального хранилища настроек и планирует отложенное сохранение,
+// чтобы не выполнять запись при каждом событии ввода без необходимости.
 function loadWatermarkPreferences() {
   let serialized;
   try {
@@ -630,6 +654,7 @@ function saveWatermarkPreferences() {
     showToast('Не удалось сохранить настройки watermark в браузере');
   }
 }
+// Отложенное сохранение накапливает изменения ввода и записывает состояние одним таймером.
 function scheduleWatermarkPreferenceSave() {
   if(restoringEditorSnapshot)return;
   clearTimeout(watermarkSaveTimer);
@@ -709,6 +734,8 @@ function finePositionForBounds(x,y,width,height,padX,padY,w,h) {
     y:clamp((y-padY)/Math.max(1,h-2*padY-height)*100,0,100)
   };
 }
+// Текстовые эффекты масштабируются относительно размера холста,
+// поэтому внешний вид остаётся пропорциональным при изменении разрешения.
 function applyTextEffects(targetCtx, style, w, h) {
   targetCtx.shadowColor=style.shadowEnabled?style.shadowColor:'rgba(0,0,0,0)';
   targetCtx.shadowBlur=style.shadowEnabled
@@ -726,6 +753,8 @@ function drawTextLine(targetCtx, line, x, y, maxWidth, style) {
   if(style.outlineEnabled)targetCtx.strokeText(line,x,y,maxWidth);
   targetCtx.fillText(line,x,y,maxWidth);
 }
+// Отрисовка всех водяных знаков: стандартный логотип, дополнительные логотипы
+// и текстовые слои в порядке их наложения в state.layerOrder.
 function drawWatermark(targetCtx, w, h, s) {
   const padX=Math.max(8,w*.04), padY=Math.max(8,h*.04);
   const previousPreviewBounds=targetCtx===ctx?state.previewBounds:null;
@@ -918,6 +947,7 @@ function drawWatermark(targetCtx, w, h, s) {
   });
   targetCtx.restore();
 }
+// Улучшение качества применяется к рабочему холсту и не меняет исходный файл.
 function enhancePhotoQuality(targetCtx) {
   const canvas=targetCtx.canvas;
   const {strength}=state.photoQuality;
@@ -959,6 +989,7 @@ function enhancePhotoQuality(targetCtx) {
   }
   targetCtx.putImageData(imageData,0,0);
 }
+// Применяет групповые коррекции фотографии из state.photoAdjustments.
 function applyPhotoAdjustments(targetCtx) {
   const a=state.photoAdjustments;
   if(!a.exposure&&!a.contrast&&!a.highlights&&!a.shadows&&!a.temperature&&!a.tint&&!a.saturation&&!a.vibrance&&!a.vignette&&!a.sharpness&&!a.grayscale)return;
@@ -1075,6 +1106,8 @@ function applyPhotoAdjustments(targetCtx) {
   }
   targetCtx.putImageData(imageData,0,0);
 }
+// Общая функция компоновки изображения и водяных знаков.
+// Предпросмотр использует уменьшенный холст, а экспорт передаёт нужный scale.
 function renderTo(targetCtx, image, s, maxWidth, maxHeight, exportScale=1) {
   const sourceWidth=image.naturalWidth||image.width, sourceHeight=image.naturalHeight||image.height;
   const previewScale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/sourceWidth,maxHeight/sourceHeight):1;
@@ -1086,6 +1119,7 @@ function renderTo(targetCtx, image, s, maxWidth, maxHeight, exportScale=1) {
   applyPhotoAdjustments(targetCtx);
   drawWatermark(targetCtx,w,h,s);
 }
+// Обновляет холст предпросмотра для текущего изображения.
 function renderPreview() {
   const item=state.images[state.current]; if(!item) return;
   const stage=$('canvasStage'),pixelRatio=Math.min(window.devicePixelRatio||1,1.25);
@@ -1125,6 +1159,7 @@ function renderPreview() {
   $('imagePosition').textContent=`${state.current+1} / ${state.images.length}`;
   [...$('thumbStrip').children].forEach((el,i)=>el.classList.toggle('active',i===state.current));
 }
+// Планирует перерисовку через requestAnimationFrame, объединяя частые события UI.
 function schedulePreview() {
   if(!state.images.length)return;
   if(state.previewFrame)return;
@@ -1133,6 +1168,7 @@ function schedulePreview() {
     renderPreview();
   });
 }
+// Синхронизирует интерфейс с количеством изображений и текущим индексом.
 function updateUI() {
   const has=state.images.length>0;
   $('dropzone').classList.toggle('hidden',has); $('previewWrap').classList.toggle('hidden',!has);
@@ -1253,6 +1289,7 @@ function updateLogoScaleRange() {
 function updateLogoColorEditor(){
   $('logoColorEditor').hidden=$('watermarkLogo').value!==tintableWatermarkPath;
 }
+// Снимок редактора сохраняет состояние элементов управления и служит основой отмены/повтора.
 function createEditorSnapshot() {
   const controls=Array.from(document.querySelectorAll('input,select'))
     .filter(element=>element.id&&element.type!=='file'&&element.id!=='positionTarget'&&!textStyleControlIds.has(element.id))
@@ -1652,6 +1689,7 @@ canvas.addEventListener('pointerleave',()=>{
     schedulePreview();
   }
 });
+// Пересчитывает точные процентные координаты в именованную позицию слоя.
 function positionFromFineCoordinates(position) {
   const horizontal=position.x<33.3?'left':(position.x>66.7?'right':'center');
   const vertical=position.y<33.3?'top':(position.y>66.7?'bottom':'middle');
@@ -2001,6 +2039,7 @@ advancedSummary.addEventListener('click',event=>{
 });
 window.addEventListener('resize',()=>schedulePreview());
 $('imageInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
+// Вставка и перетаскивание передают те же валидированные изображения в общий конвейер addFiles.
 document.addEventListener('paste',event=>{
   const clipboardData=event.clipboardData;
   if(!clipboardData)return;
@@ -2021,6 +2060,8 @@ $('removeCurrent').addEventListener('click',()=>{
   const item=state.images.splice(state.current,1)[0];if(item)URL.revokeObjectURL(item.url);
   state.current=Math.max(0,Math.min(state.current,state.images.length-1));updateUI();
 });
+// Экспорт использует тот же renderTo, что и предпросмотр, но создает отдельный холст
+// с выбранным разрешением и кодирует его в формат, указанный пользователем.
 function safeName(name){return name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_-]+/gu,'_')||'watermarked'}
 function timestamp(){
   const date=new Date(), pad=value=>String(value).padStart(2,'0');
