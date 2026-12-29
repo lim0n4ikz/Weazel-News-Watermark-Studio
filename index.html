@@ -85,6 +85,8 @@
                 <button class="icon-btn" id="prevImage" title="Предыдущее">‹</button>
                 <span id="imagePosition">1 / 1</span>
                 <button class="icon-btn" id="nextImage" title="Следующее">›</button>
+                <button class="icon-btn" id="movePhotoPrev" title="Переместить фото левее">←</button>
+                <button class="icon-btn" id="movePhotoNext" title="Переместить фото правее">→</button>
                 <button class="icon-btn danger" id="removeCurrent" title="Удалить фотографию">×</button>
               </div>
             </div>
@@ -103,6 +105,7 @@
           <nav class="inspector-tabs" aria-label="Панели редактора">
             <button type="button" class="active" data-inspector-tab="watermark">Текст и логотипы</button>
             <button type="button" data-inspector-tab="photo">Фото</button>
+            <button type="button" data-inspector-tab="collage">Коллаж</button>
             <button type="button" data-inspector-tab="export">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -124,7 +127,67 @@
               </button>
             </div>
             <button class="btn btn-secondary export-button" id="downloadAllBottom" disabled>Скачать все фотографии <span id="bottomCount"></span></button>
-            <p class="export-note">Каждое изображение обрабатывается отдельно. При пакетном скачивании файлы сохраняются по очереди.</p>
+            <p class="export-note">В обычном режиме каждое изображение обрабатывается отдельно. В режиме коллажа скачивается один готовый коллаж.</p>
+          </section>
+          </div>
+          <!-- Панель коллажа: макеты и индивидуальная настройка каждого кадра. -->
+          <div class="inspector-pane" data-inspector-pane="collage" hidden>
+          <section class="panel collage-panel">
+            <div class="section-title"><span class="number">04</span> КОЛЛАЖ</div>
+            <label class="toggle-row collage-enabled-row" for="collageEnabled">
+              <span><b>Режим коллажа</b><small>Доступен при загрузке 2 и более фото</small></span>
+              <input id="collageEnabled" type="checkbox">
+              <i></i>
+            </label>
+            <div id="collageControls" hidden>
+              <label class="field-label" for="collageTemplate">Вариант макета</label>
+              <select id="collageTemplate" class="select-input">
+                <option value="columns-2">Две колонны</option>
+                <option value="rows-2">Две строки</option>
+                <option value="diagonal-2">Диагональ</option>
+                <option value="one-left-2">Большое слева</option>
+                <option value="one-right-2">Большое справа</option>
+                <option value="columns-3">Три колонны</option>
+                <option value="one-left-3">Большое слева + 2</option>
+                <option value="one-right-3">2 + большое справа</option>
+                <option value="top-3">Одна сверху + 2 снизу</option>
+                <option value="grid-4">Сетка 2 × 2</option>
+                <option value="one-left-4">Большое слева + 3</option>
+                <option value="grid-auto">Автосетка</option>
+              </select>
+              <div class="field-spacer"></div>
+              <label class="field-label" for="collageActivePhoto">Настроить фотографию</label>
+              <select id="collageActivePhoto" class="select-input"></select>
+              <label class="range-row" for="collageScale"><span>Размер фото</span><b id="collageScaleValue">100%</b></label>
+              <input id="collageScale" type="range" min="50" max="220" step="5" value="100">
+              <label class="range-row" for="collageRotation"><span>Поворот</span><b id="collageRotationValue">0°</b></label>
+              <input id="collageRotation" type="range" min="-180" max="180" step="1" value="0">
+              <label class="range-row" for="collageOffsetX"><span>Положение по горизонтали</span><b id="collageOffsetXValue">0%</b></label>
+              <input id="collageOffsetX" type="range" min="-50" max="50" step="1" value="0">
+              <label class="range-row" for="collageOffsetY"><span>Положение по вертикали</span><b id="collageOffsetYValue">0%</b></label>
+              <input id="collageOffsetY" type="range" min="-50" max="50" step="1" value="0">
+              <label class="toggle-row collage-guides-row" for="collageGuides">
+                <span><b>Направляющие выравнивания</b><small>Показывать линии только при выравнивании</small></span>
+                <input id="collageGuides" type="checkbox" checked>
+                <i></i>
+              </label>
+              <label class="range-row" for="collageGap"><span>Расстояние между фото</span><b id="collageGapValue">0%</b></label>
+              <input id="collageGap" type="range" min="0" max="12" step="0.5" value="0">
+              <label class="field-label" for="collageLineStyle">Линия между фото</label>
+              <select id="collageLineStyle" class="select-input">
+                <option value="none">Без линии</option>
+                <option value="solid">Сплошная</option>
+                <option value="dashed">Пунктир</option>
+                <option value="dotted">Точки</option>
+              </select>
+              <div class="field-spacer"></div>
+              <label class="range-row" for="collageLineWidth"><span>Толщина линии</span><b id="collageLineWidthValue">2 px</b></label>
+              <input id="collageLineWidth" type="range" min="1" max="12" step="1" value="2">
+              <label class="field-label" for="collageLineColor">Цвет линии</label>
+              <div class="color-control"><input type="color" id="collageLineColor" value="#ffffff"><span id="collageLineColorValue">#FFFFFF</span></div>
+              <button type="button" class="btn btn-secondary collage-reset" id="collageResetPhoto">Сбросить настройки этого фото</button>
+              <button type="button" class="btn btn-secondary collage-reset" id="collageResetAll">Сбросить весь коллаж</button>
+            </div>
           </section>
           </div>
           <!-- Панель подписи и логотипов: текстовые поля, дополнительные слои,
@@ -271,6 +334,9 @@
           <div class="inspector-pane" data-inspector-pane="photo" hidden>
           <section class="panel photo-editor-panel">
             <div class="section-title"><span class="number">03</span> РЕДАКТОР ФОТО</div>
+            <label class="field-label" for="photoActivePhoto">Редактировать фотографию</label>
+            <select id="photoActivePhoto" class="select-input"></select>
+            <div class="field-spacer"></div>
             <div class="photo-presets" id="photoPresets">
               <button type="button" data-preset="original">Оригинал</button>
               <button type="button" data-preset="bright">Светлый</button>

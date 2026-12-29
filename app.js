@@ -22,6 +22,14 @@ function createDefaultTextStyles() {
       shadowEnabled:true, shadowColor:'#000000', shadowBlur:4, shadowSize:100 }
   };
 }
+function createDefaultPhotoAdjustments() {
+  return {
+    exposure:0, contrast:0, highlights:0, shadows:0, temperature:0, tint:0,
+    saturation:0, vibrance:0, vignette:0, vignettePosition:'middle-center',
+    vignetteOffsetX:0, vignetteOffsetY:0, vignetteRadius:100,
+    vignetteSoftness:65, vignetteShape:'ellipse', sharpness:0, grayscale:false
+  };
+}
 // Единое состояние редактора: загруженные фотографии, активные слои,
 // позиции, текстовые стили, настройки коррекции и вспомогательные данные drag-and-drop.
 const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, toastTimer: null,
@@ -38,13 +46,9 @@ const state = { images: [], current: 0, watermark: null, watermarkCenterX: 0.5, 
   positionHoldTarget: null, positionHoldLastTime: 0, suppressPositionClickUntil: 0,
   vignetteHoldFrame: null, vignetteHoldButton: null, vignetteHoldPointerId: null,
   vignetteHoldLastTime: 0, suppressVignetteClickUntil: 0, vignetteSmooth:false,
-  photoAdjustments: {
-    exposure:0, contrast:0, highlights:0, shadows:0, temperature:0, tint:0,
-    saturation:0, vibrance:0, vignette:0, vignettePosition:'middle-center',
-    vignetteOffsetX:0, vignetteOffsetY:0, vignetteRadius:100,
-    vignetteSoftness:65, vignetteShape:'ellipse', sharpness:0, grayscale:false
-  },
+  photoAdjustments: createDefaultPhotoAdjustments(),
   photoQuality: {strength:0, scale:1},
+  collage:{enabled:false,template:'columns-2',active:0,items:[],drag:null,bounds:{},visibleBounds:{},gap:0,lineStyle:'none',lineWidth:2,lineColor:'#ffffff',guides:true},
   previewFrame: null};
 let editorUndoStack=[],editorRedoStack=[],editorHistoryTimer=null,lastEditorSnapshot=null;
 let watermarkSaveTimer=null,restoringEditorSnapshot=false,pendingWatermarkPreferences=null;
@@ -444,7 +448,13 @@ async function addFiles(files) {
   if (!accepted.length) return showToast('Выберите файлы изображений.');
   let added = 0;
   for (const file of accepted) {
-    try { state.images.push(await fileToImage(file)); added++; }
+    try {
+      const image=await fileToImage(file);
+      image.photoAdjustments=createDefaultPhotoAdjustments();
+      image.photoQuality={strength:0,scale:1};
+      state.images.push(image);
+      added++;
+    }
     catch { showToast(`Не удалось открыть ${file.name}`); }
   }
   if (added) { state.current = state.images.length - added; updateUI(); showToast(`Добавлено фотографий: ${added}`); }
@@ -990,8 +1000,8 @@ function enhancePhotoQuality(targetCtx) {
   targetCtx.putImageData(imageData,0,0);
 }
 // Применяет групповые коррекции фотографии из state.photoAdjustments.
-function applyPhotoAdjustments(targetCtx) {
-  const a=state.photoAdjustments;
+function applyPhotoAdjustments(targetCtx,adjustments) {
+  const a=adjustments||state.photoAdjustments;
   if(!a.exposure&&!a.contrast&&!a.highlights&&!a.shadows&&!a.temperature&&!a.tint&&!a.saturation&&!a.vibrance&&!a.vignette&&!a.sharpness&&!a.grayscale)return;
   const canvas=targetCtx.canvas;
   const imageData=targetCtx.getImageData(0,0,canvas.width,canvas.height);
@@ -1106,17 +1116,128 @@ function applyPhotoAdjustments(targetCtx) {
   }
   targetCtx.putImageData(imageData,0,0);
 }
+function collageLayouts(template,count) {
+  if(template==='columns-2')return [{x:0,y:0,w:.5,h:1},{x:.5,y:0,w:.5,h:1}];
+  if(template==='rows-2')return [{x:0,y:0,w:1,h:.5},{x:0,y:.5,w:1,h:.5}];
+  if(template==='diagonal-2')return [{x:0,y:0,w:.64,h:.60},{x:.36,y:.40,w:.64,h:.60}];
+  if(template==='one-left-2')return [{x:0,y:0,w:.64,h:1},{x:.64,y:0,w:.36,h:1}];
+  if(template==='one-right-2')return [{x:0,y:0,w:.36,h:1},{x:.36,y:0,w:.64,h:1}];
+  if(template==='columns-3')return [{x:0,y:0,w:1/3,h:1},{x:1/3,y:0,w:1/3,h:1},{x:2/3,y:0,w:1/3,h:1}];
+  if(template==='one-left-3')return [{x:0,y:0,w:.64,h:1},{x:.64,y:0,w:.36,h:.5},{x:.64,y:.5,w:.36,h:.5}];
+  if(template==='one-right-3')return [{x:0,y:0,w:.36,h:.5},{x:0,y:.5,w:.36,h:.5},{x:.36,y:0,w:.64,h:1}];
+  if(template==='top-3')return [{x:0,y:0,w:1,h:.5},{x:0,y:.5,w:.5,h:.5},{x:.5,y:.5,w:.5,h:.5}];
+  if(template==='grid-4')return [{x:0,y:0,w:.5,h:.5},{x:.5,y:0,w:.5,h:.5},{x:0,y:.5,w:.5,h:.5},{x:.5,y:.5,w:.5,h:.5}];
+  if(template==='one-left-4')return [{x:0,y:0,w:.64,h:1},{x:.64,y:0,w:.36,h:1/3},{x:.64,y:1/3,w:.36,h:1/3},{x:.64,y:2/3,w:.36,h:1/3}];
+  const cols=count<=2?2:count<=4?2:Math.ceil(Math.sqrt(count));
+  const rows=Math.ceil(count/cols);
+  return Array.from({length:count},(_,i)=>{
+    const c=i%cols,r=Math.floor(i/cols);
+    return {x:c/cols,y:r/rows,w:1/cols,h:1/rows};
+  });
+}
+function ensureCollageTransforms() {
+  state.images.forEach((_,index)=>{
+    if(!state.collage.items[index])state.collage.items[index]={scale:100,rotation:0,offsetX:0,offsetY:0};
+  });
+  state.collage.items.length=state.images.length;
+}
+function collageMaxCount(template) {
+  if(template==='grid-4'||template==='one-left-4')return 4;
+  if(template.includes('-3')||template==='top-3')return 3;
+  if(template.includes('-2'))return 2;
+  return 12;
+}
+function renderCollage(targetCtx,maxWidth,maxHeight,exportScale=1) {
+  ensureCollageTransforms();
+  const previewScale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/1200,maxHeight/900):1;
+  const scale=exportScale>1?exportScale:previewScale;
+  const w=Math.max(1,Math.round(1200*scale)),h=Math.max(1,Math.round(900*scale));
+  targetCtx.canvas.width=w;targetCtx.canvas.height=h;
+  targetCtx.fillStyle='#101827';targetCtx.fillRect(0,0,w,h);
+  const count=Math.min(state.images.length,collageMaxCount(state.collage.template));
+  const layouts=collageLayouts(state.collage.template,count);
+  state.collage.bounds={};
+  state.collage.visibleBounds={};
+  const gapRatio=state.collage.gap/100;
+  const gapX=w*gapRatio,gapY=h*gapRatio;
+  layouts.forEach((rect,i)=>{
+    const item=state.images[i];
+    if(!item)return;
+    const x=rect.x*w+gapX/2,y=rect.y*h+gapY/2,cw=rect.w*w-gapX,ch=rect.h*h-gapY;
+    const transform=state.collage.items[i];
+    const source=item.img,sw=source.naturalWidth||source.width,sh=source.naturalHeight||source.height;
+    targetCtx.save();
+    targetCtx.beginPath();targetCtx.rect(x,y,cw,ch);targetCtx.clip();
+    const baseScale=Math.max(cw/sw,ch/sh)*transform.scale/100;
+    const dw=sw*baseScale,dh=sh*baseScale;
+    const pieceCanvas=document.createElement('canvas');
+    pieceCanvas.width=Math.max(1,Math.round(cw));
+    pieceCanvas.height=Math.max(1,Math.round(ch));
+    const pieceCtx=pieceCanvas.getContext('2d');
+    pieceCtx.translate(pieceCanvas.width/2+transform.offsetX*cw/100,pieceCanvas.height/2+transform.offsetY*ch/100);
+    pieceCtx.rotate(transform.rotation*Math.PI/180);
+    pieceCtx.drawImage(source,-dw/2,-dh/2,dw,dh);
+    if(item.photoQuality?.strength)enhancePhotoQuality(pieceCtx);
+    applyPhotoAdjustments(pieceCtx,item.photoAdjustments||createDefaultPhotoAdjustments());
+    targetCtx.drawImage(pieceCanvas,Math.round(x),Math.round(y),Math.round(cw),Math.round(ch));
+    targetCtx.restore();
+    state.collage.bounds[i]={x:Math.round(x),y:Math.round(y),width:Math.round(cw),height:Math.round(ch)};
+    const angle=transform.rotation*Math.PI/180;
+    const rotatedWidth=Math.abs(dw*Math.cos(angle))+Math.abs(dh*Math.sin(angle));
+    const rotatedHeight=Math.abs(dw*Math.sin(angle))+Math.abs(dh*Math.cos(angle));
+    const visibleCenterX=x+cw/2+transform.offsetX*cw/100;
+    const visibleCenterY=y+ch/2+transform.offsetY*ch/100;
+    state.collage.visibleBounds[i]={
+      x:visibleCenterX-rotatedWidth/2,
+      y:visibleCenterY-rotatedHeight/2,
+      width:rotatedWidth,
+      height:rotatedHeight
+    };
+  });
+  if(state.collage.lineStyle&&state.collage.lineStyle!=='none') {
+    const xs=new Set(),ys=new Set();
+    layouts.forEach(rect=>{
+      [rect.x,rect.x+rect.w].forEach(value=>{
+        if(value>0.001&&value<0.999)xs.add(value);
+      });
+      [rect.y,rect.y+rect.h].forEach(value=>{
+        if(value>0.001&&value<0.999)ys.add(value);
+      });
+    });
+    targetCtx.save();
+    targetCtx.strokeStyle=state.collage.lineColor;
+    targetCtx.lineWidth=state.collage.lineWidth*scale;
+    targetCtx.setLineDash(state.collage.lineStyle==='dashed'?[10*scale,7*scale]:state.collage.lineStyle==='dotted'?[2*scale,5*scale]:[]);
+    xs.forEach(value=>{
+      const x=Math.round(value*w);
+      targetCtx.beginPath();targetCtx.moveTo(x,0);targetCtx.lineTo(x,h);targetCtx.stroke();
+    });
+    ys.forEach(value=>{
+      const y=Math.round(value*h);
+      targetCtx.beginPath();targetCtx.moveTo(0,y);targetCtx.lineTo(w,y);targetCtx.stroke();
+    });
+    targetCtx.restore();
+  }
+}
 // Общая функция компоновки изображения и водяных знаков.
 // Предпросмотр использует уменьшенный холст, а экспорт передаёт нужный scale.
 function renderTo(targetCtx, image, s, maxWidth, maxHeight, exportScale=1) {
+  if(state.collage.enabled&&state.images.length>=2) {
+    renderCollage(targetCtx,maxWidth,maxHeight,exportScale);
+    drawWatermark(targetCtx,targetCtx.canvas.width,targetCtx.canvas.height,s);
+    return;
+  }
   const sourceWidth=image.naturalWidth||image.width, sourceHeight=image.naturalHeight||image.height;
   const previewScale=maxWidth>0&&maxHeight>0?Math.min(1,maxWidth/sourceWidth,maxHeight/sourceHeight):1;
   const scale=exportScale>1?exportScale:previewScale;
   const w=Math.max(1,Math.round(sourceWidth*scale)),h=Math.max(1,Math.round(sourceHeight*scale));
   targetCtx.canvas.width=w; targetCtx.canvas.height=h;
   targetCtx.clearRect(0,0,w,h); targetCtx.drawImage(image,0,0,w,h);
-  if(state.photoQuality.strength)enhancePhotoQuality(targetCtx);
-  applyPhotoAdjustments(targetCtx);
+  const item=state.images.find(photo=>photo.img===image);
+  const quality=item?.photoQuality||state.photoQuality;
+  const adjustments=item?.photoAdjustments||state.photoAdjustments;
+  if(quality.strength)enhancePhotoQuality(targetCtx);
+  applyPhotoAdjustments(targetCtx,adjustments);
   drawWatermark(targetCtx,w,h,s);
 }
 // Обновляет холст предпросмотра для текущего изображения.
@@ -1137,7 +1258,7 @@ function renderPreview() {
     ctx.strokeRect(highlightedBounds.x-4,highlightedBounds.y-4,highlightedBounds.width+8,highlightedBounds.height+8);
     ctx.restore();
   }
-  if(state.dragGuides) {
+  if(state.dragGuides && (!state.collage.enabled || state.collage.guides)) {
     ctx.save();
     ctx.strokeStyle='#4bd5ff';
     ctx.lineWidth=Math.max(1,canvas.width*.002);
@@ -1157,7 +1278,7 @@ function renderPreview() {
   }
   $('currentName').textContent=item.name;
   $('imagePosition').textContent=`${state.current+1} / ${state.images.length}`;
-  [...$('thumbStrip').children].forEach((el,i)=>el.classList.toggle('active',i===state.current));
+  syncThumbnailSelection();
 }
 // Планирует перерисовку через requestAnimationFrame, объединяя частые события UI.
 function schedulePreview() {
@@ -1178,13 +1299,105 @@ function updateUI() {
   if($('downloadCurrentIcon'))$('downloadCurrentIcon').disabled=!has;
   $('thumbStrip').innerHTML='';
   state.images.forEach((item,i)=>{
-    const b=document.createElement('button'); b.className='thumb'+(i===state.current?' active':''); b.title=item.name;
+    const wrapper=document.createElement('div');
+    wrapper.className='thumb-wrap';
+    wrapper.draggable=true;
+    wrapper.dataset.index=String(i);
+    const b=document.createElement('button');
+    b.className='thumb'+(i===activePhotoIndexForPreview()?' active':'');
+    b.title=`${item.name} — перетащите для изменения порядка`;
+    b.draggable=false;
     const im=document.createElement('img'); im.src=item.url; im.alt=item.name; b.append(im);
-    b.addEventListener('click',()=>{state.current=i;schedulePreview()}); $('thumbStrip').append(b);
+    b.addEventListener('click',()=>{
+      state.current=i;
+      if(state.collage.enabled){state.collage.active=i;syncCollageTransformControls();loadActivePhotoAdjustments();}
+      else loadActivePhotoAdjustments();
+      syncThumbnailSelection();
+      schedulePreview();
+    });
+    const remove=document.createElement('button');
+    remove.type='button';
+    remove.className='thumb-remove';
+    remove.title='Удалить фотографию';
+    remove.textContent='×';
+    remove.addEventListener('click',event=>{
+      event.stopPropagation();
+      removePhotoAt(i);
+    });
+    wrapper.addEventListener('dragstart',event=>{
+      event.dataTransfer.effectAllowed='move';
+      event.dataTransfer.setData('text/plain',String(i));
+    });
+    wrapper.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='move';});
+    wrapper.addEventListener('drop',event=>{
+      event.preventDefault();
+      const from=+(event.dataTransfer.getData('text/plain'));
+      reorderPhotos(from,i);
+    });
+    wrapper.append(b,remove);
+    $('thumbStrip').append(wrapper);
   });
+  syncCollageUI();
+  syncActivePhotoSelector();
+  loadActivePhotoAdjustments();
+  syncThumbnailSelection();
   if(has)schedulePreview();
 }
 function plural(n){return n===1?'файл':(n>=2&&n<=4?'файла':'файлов')}
+function activePhotoIndexForPreview() {
+  return state.collage.enabled&&state.images.length>=2?state.collage.active:state.current;
+}
+function syncThumbnailSelection() {
+  const activeIndex=activePhotoIndexForPreview();
+  [...$('thumbStrip').children].forEach((wrapper,i)=>{
+    const selected=i===activeIndex;
+    wrapper.classList.toggle('active',selected);
+    const thumb=wrapper.querySelector('.thumb');
+    if(thumb)thumb.classList.toggle('active',selected);
+  });
+}
+function syncCollageUI() {
+  ensureCollageTransforms();
+  const available=state.images.length>=2;
+  $('collageEnabled').disabled=!available;
+  if(!available)state.collage.enabled=false;
+  $('collageEnabled').checked=state.collage.enabled;
+  $('collageControls').hidden=!state.collage.enabled||!available;
+  const select=$('collageActivePhoto');
+  select.innerHTML='';
+  state.images.forEach((item,index)=>{
+    const option=document.createElement('option');
+    option.value=String(index);option.textContent=`${index+1}. ${item.name}`;
+    select.append(option);
+  });
+  if(state.collage.active>=state.images.length)state.collage.active=0;
+  select.value=String(state.collage.active);
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+  syncCollageTransformControls();
+  $('collageTemplate').value=state.collage.template;
+  $('collageTemplate').dispatchEvent(new Event('change',{bubbles:true}));
+  $('collageGap').value=String(state.collage.gap);
+  $('collageGapValue').textContent=`${state.collage.gap}%`;
+  $('collageLineStyle').value=state.collage.lineStyle;
+  $('collageLineStyle').dispatchEvent(new Event('change',{bubbles:true}));
+  $('collageLineWidth').value=String(state.collage.lineWidth);
+  $('collageLineWidthValue').textContent=`${state.collage.lineWidth} px`;
+  $('collageLineColor').value=state.collage.lineColor;
+  $('collageLineColorValue').textContent=state.collage.lineColor.toUpperCase();
+  $('collageGuides').checked=state.collage.guides;
+  schedulePreview();
+}
+function syncCollageTransformControls() {
+  const transform=state.collage.items[state.collage.active]||{scale:100,rotation:0,offsetX:0,offsetY:0};
+  $('collageScale').value=String(transform.scale);
+  $('collageRotation').value=String(transform.rotation);
+  $('collageOffsetX').value=String(transform.offsetX);
+  $('collageOffsetY').value=String(transform.offsetY);
+  $('collageScaleValue').textContent=`${transform.scale}%`;
+  $('collageRotationValue').textContent=`${transform.rotation}°`;
+  $('collageOffsetXValue').textContent=`${transform.offsetX}%`;
+  $('collageOffsetYValue').textContent=`${transform.offsetY}%`;
+}
 function updateLabels(){
   $('fontSizeValue').textContent=$('fontSize').value+'%';
   $('textColorValue').textContent=$('textColor').value.toUpperCase();
@@ -1304,6 +1517,8 @@ function createEditorSnapshot() {
     textStyles:state.textStyles,
     photoAdjustments:state.photoAdjustments,
     photoQuality:state.photoQuality,
+    imagePhotoSettings:state.images.map(item=>({photoAdjustments:item.photoAdjustments?{...item.photoAdjustments}:null,photoQuality:item.photoQuality?{...item.photoQuality}:null})),
+    collage:state.collage?{enabled:state.collage.enabled,template:state.collage.template,active:state.collage.active,items:state.collage.items.map(item=>({...item})),gap:state.collage.gap,lineStyle:state.collage.lineStyle,lineWidth:state.collage.lineWidth,lineColor:state.collage.lineColor,guides:state.collage.guides}:null,
     vignetteSmooth:state.vignetteSmooth,
     allowOverflow:state.allowOverflow,
     layerOrder:state.layerOrder,
@@ -1347,6 +1562,25 @@ function restoreEditorSnapshot(snapshot) {
     state.textStyles=saved.textStyles;
     state.photoAdjustments=saved.photoAdjustments;
     state.photoQuality=saved.photoQuality;
+    if(Array.isArray(saved.imagePhotoSettings)) {
+      saved.imagePhotoSettings.forEach((settings,index)=>{
+        const item=state.images[index];
+        if(!item)return;
+        if(settings.photoAdjustments)item.photoAdjustments={...settings.photoAdjustments};
+        if(settings.photoQuality)item.photoQuality={...settings.photoQuality};
+      });
+    }
+    if(saved.collage) {
+      state.collage.enabled=saved.collage.enabled===true;
+      state.collage.template=saved.collage.template||'columns-2';
+      state.collage.active=saved.collage.active||0;
+      state.collage.items=Array.isArray(saved.collage.items)?saved.collage.items.map(item=>({...item})):[];
+      state.collage.gap=Number(saved.collage.gap)||0;
+      state.collage.lineStyle=saved.collage.lineStyle||'none';
+      state.collage.lineWidth=Number(saved.collage.lineWidth)||2;
+      state.collage.lineColor=saved.collage.lineColor||'#ffffff';
+      state.collage.guides=saved.collage.guides!==false;
+    }
     state.vignetteSmooth=saved.vignetteSmooth;
     state.allowOverflow=saved.allowOverflow===true;
     if(Array.isArray(saved.layerOrder))state.layerOrder=saved.layerOrder;
@@ -1379,6 +1613,9 @@ function restoreEditorSnapshot(snapshot) {
     document.querySelectorAll('#photoPresets button').forEach(button=>button.classList.remove('active'));
     syncPhotoAdjustments();
     syncPhotoQuality();
+    syncCollageUI();
+    syncActivePhotoSelector();
+    loadActivePhotoAdjustments();
     refresh();
   } finally {
     restoringEditorSnapshot=false;
@@ -1602,6 +1839,13 @@ canvas.addEventListener('pointermove',event=>{
 canvas.addEventListener('pointerdown',event=>{
   if(event.button!==0)return;
   const target=canvasPositionTargetAt(event);
+  if(state.collage.enabled) {
+    const rect=canvas.getBoundingClientRect();
+    const x=(event.clientX-rect.left)*canvas.width/rect.width;
+    const y=(event.clientY-rect.top)*canvas.height/rect.height;
+    const photoHit=Object.values(state.collage.bounds||{}).some(box=>x>=box.x&&x<=box.x+box.width&&y>=box.y&&y<=box.y+box.height);
+    if(photoHit&&!target)return;
+  }
   if(!target)return;
   event.preventDefault();
   const box=state.previewBounds[target];
@@ -1681,6 +1925,115 @@ function stopCanvasDrag() {
 }
 document.addEventListener('pointerup',stopCanvasDrag);
 document.addEventListener('pointercancel',stopCanvasDrag);
+canvas.addEventListener('pointermove',event=>{
+  if(!state.collage.enabled||state.collage.drag)return;
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const x=(event.clientX-rect.left)*canvas.width/rect.width;
+  const y=(event.clientY-rect.top)*canvas.height/rect.height;
+  let hit=null;
+  for(const [index,box] of Object.entries(state.collage.bounds||{})) {
+    if(x>=box.x&&x<=box.x+box.width&&y>=box.y&&y<=box.y+box.height)hit=+index;
+  }
+  canvas.style.cursor=hit!==null?'grab':'default';
+});
+canvas.addEventListener('pointerdown',event=>{
+  if(!state.collage.enabled||event.button!==0)return;
+  if(canvasPositionTargetAt(event))return;
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const x=(event.clientX-rect.left)*canvas.width/rect.width;
+  const y=(event.clientY-rect.top)*canvas.height/rect.height;
+  let hit=null;
+  for(const [index,box] of Object.entries(state.collage.bounds||{})) {
+    if(x>=box.x&&x<=box.x+box.width&&y>=box.y&&y<=box.y+box.height)hit=+index;
+  }
+  if(hit===null)return;
+  event.preventDefault();
+  state.collage.active=hit;
+  $('collageActivePhoto').value=String(hit);
+  syncCollageTransformControls();
+  loadActivePhotoAdjustments();
+  syncThumbnailSelection();
+  state.collage.drag={pointerId:event.pointerId,startX:x,startY:y};
+  canvas.style.cursor='grabbing';
+});
+document.addEventListener('pointermove',event=>{
+  const drag=state.collage.drag;
+  if(!drag||drag.pointerId!==event.pointerId)return;
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const box=state.collage.bounds[state.collage.active];
+  if(!box)return;
+  const x=(event.clientX-rect.left)*canvas.width/rect.width;
+  const y=(event.clientY-rect.top)*canvas.height/rect.height;
+  const transform=state.collage.items[state.collage.active];
+  let offsetX=clamp(transform.offsetX+(x-drag.startX)/box.width*100,-50,50);
+  let offsetY=clamp(transform.offsetY+(y-drag.startY)/box.height*100,-50,50);
+
+  const source=state.images[state.collage.active].img;
+  const sw=source.naturalWidth||source.width,sh=source.naturalHeight||source.height;
+  const baseScale=Math.max(box.width/sw,box.height/sh)*(transform.scale||100)/100;
+  const dw=sw*baseScale,dh=sh*baseScale;
+  const angle=(transform.rotation||0)*Math.PI/180;
+  const photoWidth=Math.abs(dw*Math.cos(angle))+Math.abs(dh*Math.sin(angle));
+  const photoHeight=Math.abs(dw*Math.sin(angle))+Math.abs(dh*Math.cos(angle));
+  const centerX=box.x+box.width/2+offsetX*box.width/100;
+  const centerY=box.y+box.height/2+offsetY*box.height/100;
+  const verticalCandidates=[0,canvas.width/2,canvas.width];
+  const horizontalCandidates=[0,canvas.height/2,canvas.height];
+
+  Object.entries(state.collage.visibleBounds||{}).forEach(([index,frame])=>{
+    if(+index===state.collage.active)return;
+    verticalCandidates.push(frame.x,frame.x+frame.width/2,frame.x+frame.width);
+    horizontalCandidates.push(frame.y,frame.y+frame.height/2,frame.y+frame.height);
+  });
+  Object.entries(state.collage.bounds||{}).forEach(([index,frame])=>{
+    if(+index===state.collage.active)return;
+    verticalCandidates.push(frame.x,frame.x+frame.width);
+    horizontalCandidates.push(frame.y,frame.y+frame.height);
+  });
+  Object.values(state.previewBounds||{}).forEach(watermark=>{
+    if(!watermark.width||!watermark.height)return;
+    verticalCandidates.push(watermark.x,watermark.x+watermark.width/2,watermark.x+watermark.width);
+    horizontalCandidates.push(watermark.y,watermark.y+watermark.height/2,watermark.y+watermark.height);
+  });
+
+  const tolerance=Math.max(6,canvas.width*.008);
+  let verticalGuide=null,horizontalGuide=null;
+  let bestVertical=Infinity,bestHorizontal=Infinity;
+  const photoVerticalOffsets=[-photoWidth/2,0,photoWidth/2];
+  const photoHorizontalOffsets=[-photoHeight/2,0,photoHeight/2];
+  verticalCandidates.forEach(candidate=>{
+    photoVerticalOffsets.forEach(photoOffset=>{
+      const distance=Math.abs((centerX+photoOffset)-candidate);
+      if(distance<tolerance&&distance<bestVertical){bestVertical=distance;verticalGuide=candidate;}
+    });
+  });
+  horizontalCandidates.forEach(candidate=>{
+    photoHorizontalOffsets.forEach(photoOffset=>{
+      const distance=Math.abs((centerY+photoOffset)-candidate);
+      if(distance<tolerance&&distance<bestHorizontal){bestHorizontal=distance;horizontalGuide=candidate;}
+    });
+  });
+
+  transform.offsetX=offsetX;
+  transform.offsetY=offsetY;
+  drag.startX=x;drag.startY=y;
+  state.dragGuides={vertical:verticalGuide,horizontal:horizontalGuide};
+  syncCollageTransformControls();
+  schedulePreview();
+});
+function stopCollageDrag(event) {
+  if(!state.collage.drag)return;
+  if(event&&event.pointerId!==undefined&&event.pointerId!==state.collage.drag.pointerId)return;
+  state.collage.drag=null;
+  state.dragGuides=null;
+  canvas.style.cursor='default';
+  scheduleEditorHistory();
+}
+document.addEventListener('pointerup',stopCollageDrag);
+document.addEventListener('pointercancel',stopCollageDrag);
 canvas.addEventListener('pointerleave',()=>{
   if(state.canvasDrag)return;
   if(state.hoveredPositionTarget) {
@@ -1813,6 +2166,51 @@ $('allowOverflow').addEventListener('change',event=>{
   scheduleEditorHistory();
   scheduleWatermarkPreferenceSave();
 });
+function activePhotoIndex() {
+  if(state.collage.enabled&&state.images.length>=2)return state.collage.active;
+  return state.current;
+}
+function ensurePhotoItemSettings(item) {
+  if(!item.photoAdjustments)item.photoAdjustments=createDefaultPhotoAdjustments();
+  if(!item.photoQuality)item.photoQuality={strength:0,scale:1};
+  return item;
+}
+function activePhotoItem() {
+  const item=state.images[activePhotoIndex()];
+  return item?ensurePhotoItemSettings(item):null;
+}
+function syncActivePhotoSelector() {
+  const select=$('photoActivePhoto');
+  if(!select)return;
+  select.innerHTML='';
+  state.images.forEach((item,index)=>{
+    const option=document.createElement('option');
+    option.value=String(index);
+    option.textContent=`${index+1}. ${item.name}`;
+    select.append(option);
+  });
+  select.value=String(activePhotoIndex());
+}
+function loadActivePhotoAdjustments() {
+  const item=activePhotoItem();
+  if(!item)return;
+  state.photoAdjustments=item.photoAdjustments;
+  state.photoQuality=item.photoQuality;
+  syncActivePhotoSelector();
+  Object.entries(photoRangeKeys).forEach(([id,key])=>{
+    $(id).value=String(state.photoAdjustments[key]||0);
+  });
+  $('photoGrayscale').checked=state.photoAdjustments.grayscale;
+  $('vignetteRadius').value=String(state.photoAdjustments.vignetteRadius);
+  $('vignetteSoftness').value=String(state.photoAdjustments.vignetteSoftness);
+  $('vignetteShape').value=state.photoAdjustments.vignetteShape;
+  $('photoQualityStrength').value=String(state.photoQuality.strength);
+  $('photoQualityScale').value=String(state.photoQuality.scale);
+  updateVignettePositionGrid(state.photoAdjustments.vignettePosition);
+  updatePhotoLabels();
+  syncPhotoQuality();
+  schedulePreview();
+}
 const photoRangeKeys={
   photoExposure:'exposure',photoContrast:'contrast',photoHighlights:'highlights',
   photoShadows:'shadows',photoTemperature:'temperature',photoTint:'tint',
@@ -1835,6 +2233,8 @@ function syncPhotoAdjustments(){
   state.photoAdjustments.vignetteRadius=+$('vignetteRadius').value;
   state.photoAdjustments.vignetteSoftness=+$('vignetteSoftness').value;
   state.photoAdjustments.vignetteShape=$('vignetteShape').value;
+  const item=activePhotoItem();
+  if(item)item.photoAdjustments={...state.photoAdjustments};
   updatePhotoLabels();
   schedulePreview();
   scheduleEditorHistory();
@@ -1937,6 +2337,8 @@ function syncPhotoQuality(){
  state.photoQuality.strength=+$('photoQualityStrength').value;
  state.photoQuality.scale=+$('photoQualityScale').value;
  $('photoQualityStrengthValue').textContent=`${state.photoQuality.strength}%`;
+ const item=activePhotoItem();
+ if(item)item.photoQuality={...state.photoQuality};
  schedulePreview();
  scheduleEditorHistory();
 }
@@ -2054,12 +2456,173 @@ const dz=$('dropzone');
 dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{if(!e.target.closest('#dropzone')){e.preventDefault();if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)}});
-$('prevImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current-1+state.images.length)%state.images.length;schedulePreview()}});
-$('nextImage').addEventListener('click',()=>{if(state.images.length){state.current=(state.current+1)%state.images.length;schedulePreview()}});
-$('removeCurrent').addEventListener('click',()=>{
-  const item=state.images.splice(state.current,1)[0];if(item)URL.revokeObjectURL(item.url);
-  state.current=Math.max(0,Math.min(state.current,state.images.length-1));updateUI();
+$('prevImage').addEventListener('click',()=>{
+  if(!state.images.length)return;
+  state.current=(state.current-1+state.images.length)%state.images.length;
+  if(state.collage.enabled)state.collage.active=state.current;
+  syncCollageTransformControls();loadActivePhotoAdjustments();syncThumbnailSelection();schedulePreview();
 });
+$('nextImage').addEventListener('click',()=>{
+  if(!state.images.length)return;
+  state.current=(state.current+1)%state.images.length;
+  if(state.collage.enabled)state.collage.active=state.current;
+  syncCollageTransformControls();loadActivePhotoAdjustments();syncThumbnailSelection();schedulePreview();
+});
+$('movePhotoPrev').addEventListener('click',()=>reorderPhotos(state.current,(state.current-1+state.images.length)%state.images.length));
+$('movePhotoNext').addEventListener('click',()=>reorderPhotos(state.current,(state.current+1)%state.images.length));
+$('removeCurrent').addEventListener('click',()=>{
+  removePhotoAt(state.current);
+});
+function removePhotoAt(index) {
+  if(index<0||index>=state.images.length)return;
+  const item=state.images.splice(index,1)[0];
+  if(item)URL.revokeObjectURL(item.url);
+  state.collage.items.splice(index,1);
+  if(state.current>=state.images.length)state.current=Math.max(0,state.images.length-1);
+  if(state.collage.active>=state.images.length)state.collage.active=Math.max(0,state.images.length-1);
+  updateUI();
+  scheduleEditorHistory();
+  showToast('Фотография удалена');
+}
+function reorderPhotos(from,to) {
+  if(from===to||from<0||to<0||from>=state.images.length||to>=state.images.length)return;
+  const [image]=state.images.splice(from,1);
+  state.images.splice(to,0,image);
+  const [transform]=state.collage.items.splice(from,1);
+  state.collage.items.splice(to,0,transform||{scale:100,rotation:0,offsetX:0,offsetY:0});
+  state.current=to;
+  state.collage.active=to;
+  syncCollageTransformControls();
+  syncActivePhotoSelector();
+  loadActivePhotoAdjustments();
+  updateUI();
+  scheduleEditorHistory();
+}
+$('collageEnabled').addEventListener('change',event=>{
+  if(state.images.length<2){event.target.checked=false;return;}
+  state.collage.enabled=event.target.checked;
+  $('collageControls').hidden=!state.collage.enabled;
+  syncThumbnailSelection();
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageTemplate').addEventListener('change',event=>{
+  state.collage.template=event.target.value;
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageActivePhoto').addEventListener('change',event=>{
+  state.collage.active=+event.target.value;
+  syncCollageTransformControls();
+  loadActivePhotoAdjustments();
+  syncThumbnailSelection();
+  schedulePreview();
+});
+$('photoActivePhoto').addEventListener('change',event=>{
+  const index=+event.target.value;
+  if(state.collage.enabled) {
+    state.collage.active=index;
+    $('collageActivePhoto').value=String(index);
+  } else {
+    state.current=index;
+  }
+  syncActivePhotoSelector();
+  loadActivePhotoAdjustments();
+  syncThumbnailSelection();
+  schedulePreview();
+});
+[
+  ['collageScale','scale','collageScaleValue','%'],
+  ['collageRotation','rotation','collageRotationValue','°'],
+  ['collageOffsetX','offsetX','collageOffsetXValue','%'],
+  ['collageOffsetY','offsetY','collageOffsetYValue','%']
+].forEach(([id,key,valueId,suffix])=>{
+  $(id).addEventListener('input',event=>{
+    ensureCollageTransforms();
+    state.collage.items[state.collage.active][key]=+event.target.value;
+    $(valueId).textContent=`${event.target.value}${suffix}`;
+    schedulePreview();scheduleEditorHistory();
+  });
+});
+$('collageResetPhoto').addEventListener('click',()=>{
+  ensureCollageTransforms();
+  state.collage.items[state.collage.active]={scale:100,rotation:0,offsetX:0,offsetY:0};
+  syncCollageTransformControls();schedulePreview();scheduleEditorHistory();
+});
+$('collageResetAll').addEventListener('click',()=>{
+  state.collage.items=state.images.map(()=>({scale:100,rotation:0,offsetX:0,offsetY:0}));
+  state.collage.template='columns-2';
+  state.collage.gap=0;
+  state.collage.lineStyle='none';
+  state.collage.lineWidth=2;
+  state.collage.lineColor='#ffffff';
+  state.collage.guides=true;
+  $('collageTemplate').value='columns-2';
+  $('collageTemplate').dispatchEvent(new Event('change',{bubbles:true}));
+  $('collageGap').value='0';
+  $('collageGapValue').textContent='0%';
+  $('collageLineStyle').value='none';
+  $('collageLineWidth').value='2';
+  $('collageLineWidthValue').textContent='2 px';
+  $('collageLineColor').value='#ffffff';
+  $('collageLineColorValue').textContent='#FFFFFF';
+  $('collageGuides').checked=true;
+  syncCollageTransformControls();schedulePreview();scheduleEditorHistory();
+});
+$('collageGap').addEventListener('input',event=>{
+  state.collage.gap=+event.target.value;
+  $('collageGapValue').textContent=`${state.collage.gap}%`;
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageLineStyle').addEventListener('change',event=>{
+  state.collage.lineStyle=event.target.value;
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageLineWidth').addEventListener('input',event=>{
+  state.collage.lineWidth=+event.target.value;
+  $('collageLineWidthValue').textContent=`${state.collage.lineWidth} px`;
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageLineColor').addEventListener('input',event=>{
+  state.collage.lineColor=event.target.value;
+  $('collageLineColorValue').textContent=event.target.value.toUpperCase();
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageGuides').addEventListener('change',event=>{
+  state.collage.guides=event.target.checked;
+  schedulePreview();scheduleEditorHistory();
+});
+$('collageScale').addEventListener('wheel',event=>{
+  if(!state.collage.enabled)return;
+  event.preventDefault();
+  ensureCollageTransforms();
+  const transform=state.collage.items[state.collage.active];
+  const step=event.shiftKey?10:5;
+  transform.scale=clamp(transform.scale+(event.deltaY<0?step:-step),50,220);
+  syncCollageTransformControls();
+  schedulePreview();scheduleEditorHistory();
+},{passive:false});
+canvas.addEventListener('wheel',event=>{
+  if(!state.collage.enabled)return;
+  event.preventDefault();
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const x=(event.clientX-rect.left)*canvas.width/rect.width;
+  const y=(event.clientY-rect.top)*canvas.height/rect.height;
+  let hit=null;
+  for(const [index,box] of Object.entries(state.collage.bounds||{})) {
+    if(x>=box.x&&x<=box.x+box.width&&y>=box.y&&y<=box.y+box.height)hit=+index;
+  }
+  if(hit===null)return;
+  state.collage.active=hit;
+  $('collageActivePhoto').value=String(hit);
+  syncCollageTransformControls();
+  loadActivePhotoAdjustments();
+  syncThumbnailSelection();
+  const transform=state.collage.items[hit];
+  const step=event.shiftKey?10:5;
+  transform.scale=clamp(transform.scale+(event.deltaY<0?step:-step),50,220);
+  syncCollageTransformControls();
+  schedulePreview();scheduleEditorHistory();
+},{passive:false});
 // Экспорт использует тот же renderTo, что и предпросмотр, но создает отдельный холст
 // с выбранным разрешением и кодирует его в формат, указанный пользователем.
 function safeName(name){return name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_-]+/gu,'_')||'watermarked'}
@@ -2073,7 +2636,7 @@ async function makeBlob(item){
   if($('showLogo').checked&&!state.watermark)throw new Error('Логотип ещё не загружен');
   const c=document.createElement('canvas'),cctx=c.getContext('2d');
   const s=settings();
-  renderTo(cctx,item.img,s,0,0,s.qualityScale);
+  renderTo(cctx,item.img,s,0,0,item.photoQuality?.scale||s.qualityScale);
   let type=$('format').value;
   const blob=await canvasBlob(c,type);
   if(!blob)throw new Error('Не удалось создать файл');
@@ -2107,6 +2670,17 @@ async function downloadOne(){
 }
 async function downloadAll(){
   if(!state.images.length)return;
+  if(state.collage.enabled){
+    $('downloadAllBottom').disabled=true;
+    try{
+      const out=await makeBlob(state.images[state.current]);
+      saveBlob(out.blob,`collage_${timestamp()}.${out.ext}`);
+      const counted=await updateDownloadCounter();
+      showToast(counted?'Коллаж подготовлен к скачиванию':'Коллаж подготовлен, но счётчик не обновился');
+    }catch(e){showToast(e.message||'Ошибка экспорта коллажа')}
+    $('downloadAllBottom').disabled=false;
+    return;
+  }
   $('downloadAllBottom').disabled=true;
   const counterUpdates=[];
   for(let i=0;i<state.images.length;i++){
@@ -2201,5 +2775,7 @@ renderLayers();
 updateLabels();
 syncPhotoAdjustments();
 syncPhotoQuality();
+syncActivePhotoSelector();
+loadActivePhotoAdjustments();
 initializeEditorHistory();
 if(pendingWatermarkPreferences)$('restoreWatermarkDialog').showModal();
